@@ -151,3 +151,27 @@ analyses/dancing/dance-study.py --scan object_spacing \
 #+end_src
 
 [[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg]]
+
+That looks really nice. The bigger boards have a very strong positive effect.
+Let's scan the board size again, but pulling the board back to an
+even-more-reasonable 20m. I'm very concerned about focus.
+
+#+begin_src sh
+n=20;
+analyses/dancing/dance-study.py --scan object_spacing \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 20 \
+               --tilt-radius 70 \
+               --object-spacing $((0.077*9/(n-1))),$((0.077*9/(n-1)*2.)) \
+               --object-width-n $n --object-height-n $n \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest20m-scanboardsize.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest20m-scanboardsize.svg]]
