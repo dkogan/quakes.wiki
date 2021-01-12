@@ -150,4 +150,4 @@ analyses/dancing/dance-study.py --scan object_spacing \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_src
 
-[[2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg]]
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg]]
