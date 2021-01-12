@@ -202,3 +202,20 @@ analyses/dancing/dance-study.py --scan object_spacing \
 #+end_src
 
 [[2021-01-11--calibration-analysis--1camera-splined-0.077spacing-20x20-nearest20m-scanboardsize.svg]]
+
+I expected much worse. It looks like the uncertainty in the best case
+(twice-as-big and double-dense chessboard) is 50% worse than in the pinhole
+case.
+
+* Conclusion
+The monocular calibration can be made to work with a bigger and denser
+chessboard. We can also get much more data, and we can tilt the chessboard even
+more.
+
+We need to figure out exactly how close we can get while keeping things in
+focus. Some amount of focus blur is acceptable, as long as it doesn't introduce
+a geometric bias. We can run some experiments.
+
+Finally, we can do what pix4d does: calibrate the lens while gathering working
+imagery. I have not performed any uncertainty analysis in this case, but my
+suspicion is that this is the most promising direction.
