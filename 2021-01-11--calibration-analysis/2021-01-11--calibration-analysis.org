@@ -74,7 +74,7 @@ analyses/dancing/dance-study.py --scan range \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_src
 
-[[file:2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange.svg]]
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange.svg]]
 
 As expected, the projection uncertainty is relatively low at the chessboard
 range, but rises dramatically at infinity, with this rebound growing quickly
@@ -104,7 +104,7 @@ analyses/dancing/dance-study.py --scan range \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_src
 
-[[file:2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-scanrange.svg]]
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-scanrange.svg]]
 
 Far better. /Now/ let's move the nearest range back to a more-reasonable
 distance of 10m (33ft). It should get much worse:
@@ -127,7 +127,7 @@ analyses/dancing/dance-study.py --scan range \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_src
 
-[[file:2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanrange.svg]]
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanrange.svg]]
 
 And it is. /Now/ let's stay at 10m out, but let's make our chessboard larger, up
 to double the size of the previous:
@@ -150,4 +150,4 @@ analyses/dancing/dance-study.py --scan object_spacing \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_src
 
-[[file:2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg]]
+[[2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg]]
