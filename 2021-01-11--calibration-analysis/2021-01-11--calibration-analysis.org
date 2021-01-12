@@ -1,0 +1,153 @@
+We need to calibrate our lenses. Planning notes for that process are described
+here.
+
+* Overview
+We're using the [[https://emergentvisiontec.com/products/area-scan-cameras/10-gige-area-scan-cameras-hr-series/hr-20000/][Emergent HR20000]] full-frame camera with a 100mm lens. I
+construct a rough estimate of the lens model, and use the [[https://github.jpl.nasa.gov/maritime-robotics/mrcal/blob/master/analyses/dancing/dance-study.py][=dance-study.py= tool]]
+(at [[https://github.jpl.nasa.gov/maritime-robotics/mrcal/commit/e08c5cf9dc4e3b42172d54cd64e5fe8187cf5040][=e08c5cf=]]) to evaluate the possible calibration schemes. We have a long
+lens, and it more-or-less follows the pinhole model. =pinhole.cameramodel=:
+
+#+begin_example
+# Ideal lens model used for the dance study. The sensor is 5120x3840 with 6.4um
+# square pixels, so the sensor is 32.8mm across. I assume a focal length of
+# 100mm, so 100/32.8 = f/5120 -> f = 15625
+
+{
+    'lensmodel':  'LENSMODEL_PINHOLE',
+
+    # intrinsics are fx,fy,cx,cy,distortion0,distortion1,....
+    'intrinsics': [ 15625, 15625, 2559.5, 1919.5 ],
+
+    # extrinsics are rt_fromref
+    'extrinsics': [ 0, 0, 0, 0, 0, 0,],
+
+    'imagersize': [ 5120, 3840,],
+}
+#+end_example
+
+We analyze monocular calibrations for the time being. Joint calibrations with
+lots of visual overlap would improve the uncertainty, but we have limited
+overlap, so that isn't going to be helpful.
+
+* Potential issues
+The biggest potential challenge in calibrating a long lens is depth-of-field. As
+noted in the [[http://fatty.jpl.nasa.gov/mrcal/tour.html#choreography][mrcal docs]], chessboard dances must consist largely of
+
+- close-ups
+- tilted observations
+
+in order to achieve low-uncertainty calibrations at both chessboard ranges (as
+close to the lens as possible) and working ranges (40000ft). With a long lens,
+the images will be out-of-focus if we get too close, so I want to study the
+effects.
+
+I want to calibrate the lenses in their working configuration: both the aperture
+and focus settings. So we want to focus at infinity. Joe Green provided a
+spreadsheet to estimate the depth of field. It says that:
+
+- At F/8 we lose focus at 56m from the lens
+- At F/22 we lose focus at 7.4m from the lens
+
+This is problematic. Curtis thinks that it could work from 20ft (6m) out, so
+let's start with that maximally-optimistic setting.
+
+* Analysis
+Let's start with the workhorse chessboard I have been using previously: a square
+10x10 grid with a spacing of 0.077m between adjacent corners. And let's run
+pinhole calibrations initially.
+
+Let's look at the effect of range:
+
+#+begin_src sh
+analyses/dancing/dance-study.py --scan range \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 6,20 \
+               --tilt-radius 70 \
+               --object-spacing 0.077 --object-width-n 10 \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy /tmp/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[file:2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange.svg]]
+
+As expected, the projection uncertainty is relatively low at the chessboard
+range, but rises dramatically at infinity, with this rebound growing quickly
+worse as the chessboards move away from the lens. I would say that even at 10m
+out the calibration becomes unusable: the uncertainty at infinity is > 4 pixels.
+
+We cannot get any closer: the 6m nearest range we're looking at is already too
+close to stay in focus. We can make the chessboard bigger and we can make it
+denser. Let's run the same analysis, but with a 20x20 chessboard of the same
+size instead of 10x10.
+
+#+begin_src sh
+n=20;
+analyses/dancing/dance-study.py --scan range \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 6,20 \
+               --tilt-radius 70 \
+               --object-spacing $((0.077*9/(n-1))) \
+               --object-width-n $n --object-height-n $n \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-scanrange.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[file:2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-scanrange.svg]]
+
+Far better. /Now/ let's move the nearest range back to a more-reasonable
+distance of 10m (33ft). It should get much worse:
+
+#+begin_src sh
+n=20;
+analyses/dancing/dance-study.py --scan range \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 10,20 \
+               --tilt-radius 70 \
+               --object-spacing $((0.077*9/(n-1))) \
+               --object-width-n $n --object-height-n $n \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanrange.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[file:2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanrange.svg]]
+
+And it is. /Now/ let's stay at 10m out, but let's make our chessboard larger, up
+to double the size of the previous:
+
+#+begin_src sh
+n=20;
+analyses/dancing/dance-study.py --scan object_spacing \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 10 \
+               --tilt-radius 70 \
+               --object-spacing $((0.077*9/(n-1))),$((0.077*9/(n-1)*2.)) \
+               --object-width-n $n --object-height-n $n \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[file:2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-20x20-nearest10m-scanboardsize.svg]]
