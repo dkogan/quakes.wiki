@@ -64,7 +64,8 @@ analyses/dancing/dance-study.py --scan range \
                --Ncameras 1 --Nframes 100 \
                --range 6,20 \
                --tilt-radius 70 \
-               --object-spacing 0.077 --object-width-n 10 \
+               --object-spacing 0.077 \
+               --object-width-n 10 --object-height-n 10 \
                --observed-pixel-uncertainty 2 \
                --ymax 10 \
                --uncertainty-at-range-sampled-max 100 \
