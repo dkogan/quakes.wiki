@@ -71,7 +71,7 @@ analyses/dancing/dance-study.py --scan range \
                --uncertainty-at-range-sampled-max 100 \
                --full-observations-only \
                ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
-               --hardcopy /tmp/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange.svg \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange.svg \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_src
 
@@ -208,6 +208,60 @@ I expected much worse. It looks like the uncertainty in the best case
 (twice-as-big and double-dense chessboard) is 50% worse than in the pinhole
 case.
 
+* Fixed frames
+I also looked at the possibility of using a total station to precisely localize
+the chessboard pose for each observation. This allows us to precisely compute
+the relative chesboard pose, and thus produce a more confident calibration.
+Re-running the first trial above (use the chessboard we have at various ranges):
+
+#+begin_example
+analyses/dancing/dance-study.py --scan range \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 6,20 \
+               --tilt-radius 70 \
+               --object-spacing 0.077 \
+               --object-width-n 10 --object-height-n 10 \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --fixed-frames \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange-fixedframes.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_example
+
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanrange-fixedframes.svg]]
+
+That makes a huge difference. We are able to get a good calibration even from
+relatively far away. This was assuming we know the lens follows a pinhole
+projection. What if we allow any projection?
+
+#+begin_example
+analyses/dancing/dance-study.py --scan range \
+               --lensmodel LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=20_Ny=15_fov_x_deg=22 \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100 \
+               --range 6,20 \
+               --tilt-radius 70 \
+               --object-spacing 0.077 \
+               --object-width-n 10 --object-height-n 10 \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --fixed-frames \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-splined-0.077spacing-scanrange-fixedframes.svg 
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_example
+
+[[2021-01-11--calibration-analysis--1camera-splined-0.077spacing-scanrange-fixedframes.svg]]
+
+That's still decent. So following this more labor-intensive process can solve
+our problem.
+
 * Conclusion
 The monocular calibration can be made to work with a bigger and denser
 chessboard. We can also get much more data, and we can tilt the chessboard even
@@ -220,3 +274,4 @@ a geometric bias. We can run some experiments.
 Finally, we can do what pix4d does: calibrate the lens while gathering working
 imagery. I have not performed any uncertainty analysis in this case, but my
 suspicion is that this is the most promising direction.
+
