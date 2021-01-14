@@ -263,6 +263,9 @@ That's still decent. So following this more labor-intensive process can solve
 our problem.
 
 * Conclusion
+One way to make such long-lens, narrow-fov calibration work is to survey the
+chessboard geometry. Otherwise it's marginal:
+
 The monocular calibration can be made to work with a bigger and denser
 chessboard. We can also get much more data, and we can tilt the chessboard even
 more.
