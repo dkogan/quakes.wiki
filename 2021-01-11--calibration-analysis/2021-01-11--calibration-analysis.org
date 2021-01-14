@@ -253,7 +253,7 @@ analyses/dancing/dance-study.py --scan range \
                --full-observations-only \
                ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
                --fixed-frames \
-               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-splined-0.077spacing-scanrange-fixedframes.svg 
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-splined-0.077spacing-scanrange-fixedframes.svg \
                --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
 #+end_example
 
