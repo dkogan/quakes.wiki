@@ -26,7 +26,8 @@ So we mostly captured images on "auto", and hoped for the best.
 
 The data and images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/][here]]. Run [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3][3]] is the best one, and the only one we
 analyze here. I ran two calibrations. Using =LENSMODEL_OPENCV5= (what pix4d
-uses):
+uses; 4 pinhole parameters, 2 tangential distortion parameters, 3 polynomial
+radial distortion parameters):
 
 #+begin_example
 mrcal-calibrate-cameras --imagersize 4608 3456 --focal 2000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_OPENCV5 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
@@ -68,4 +69,25 @@ Difference between the two. Also at infinity:
 #+end_example
 
 [[2021-02-02--diff-opencv5-splined.png]]
+
+So we can see that we didn't get good data right in the corners, like we should
+have (we tried, but it was difficult), but where it is defined, the opencv5
+model fits reasonably well. If we look at the difference at 1m (where the
+chessboards were) instead of at infinity, it looks better everywhere:
+
+#+begin_example
+~/jpl/mrcal/mrcal-show-projection-diff --distance 1 {opencv5,splined}.cameramodel --unset key --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--diff-opencv5-splined.svg
+#+end_example
+
+[[2021-02-02--diff-opencv5-splined-1m.png]]
+
+More data and more tilting would help bring down the errors at infinity.
+
+And the lens is /very/ pinhole-like:
+
+#+begin_example
+~/jpl/mrcal/mrcal-show-distortion-off-pinhole --radial opencv5.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--opencv5-radial-distortion.svg
+#+end_example
+
+[[2021-02-02--parrot-drone-calibration/2021-02-02--opencv5-radial-distortion.svg]]
 
