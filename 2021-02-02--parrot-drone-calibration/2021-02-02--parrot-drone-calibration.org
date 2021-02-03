@@ -91,3 +91,11 @@ And the lens is /very/ pinhole-like:
 
 [[2021-02-02--opencv5-radial-distortion.svg]]
 
+The alignment is so close, it's hard to see, but we have the radial distortion
+term sitting right on top of the line we get from a pinhole model.
+
+So my conclusion is that this lens is represented well by =LENSMODEL_OPENCV5=,
+and even =LENSMODEL_PINHOLE= would do OK /in the areas we were able to get
+data/. We didn't get a good read on the edges, and it wouldn't work as well
+there. And we should get more data to bring the uncertainties even lower, but
+this gives us a good sense.
