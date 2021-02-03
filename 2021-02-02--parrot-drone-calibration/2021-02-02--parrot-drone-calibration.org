@@ -49,23 +49,23 @@ This is relatively high, but should reflect the blurring that was needed to
 smooth out the imager noise. Uncertainties at infinity:
 
 #+begin_example
-~/jpl/mrcal/mrcal-show-projection-uncertainty opencv5.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--uncertainty-opencv5.svg
-~/jpl/mrcal/mrcal-show-projection-uncertainty splined.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--uncertainty-splined.svg
+~/jpl/mrcal/mrcal-show-projection-uncertainty opencv5.cameramodel --unset key --terminal 'pngcairo size 1024,768 transparent noenhanced crop          font ",12"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--uncertainty-opencv5.png
+~/jpl/mrcal/mrcal-show-projection-uncertainty splined.cameramodel --unset key --terminal 'pngcairo size 1024,768 transparent noenhanced crop          font ",12"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--uncertainty-splined.png
 #+end_example
 
 Opencv5:
 
-[[2021-02-02--uncertainty-opencv5.svg]]
+[[2021-02-02--uncertainty-opencv5.png]]
 
 Splined:
 
-[[2021-02-02--uncertainty-splined.svg]]
+[[2021-02-02--uncertainty-splined.png]]
 
 Difference between the two. Also at infinity:
 
 #+begin_example
-~/jpl/mrcal/mrcal-show-projection-diff {opencv5,splined}.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--diff-opencv5-splined.svg
+~/jpl/mrcal/mrcal-show-projection-diff {opencv5,splined}.cameramodel --unset key --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--diff-opencv5-splined.svg
 #+end_example
 
-[[2021-02-02--diff-opencv5-splined.svg]]
+[[2021-02-02--diff-opencv5-splined.png]]
 
