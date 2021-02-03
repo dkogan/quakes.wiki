@@ -89,5 +89,5 @@ And the lens is /very/ pinhole-like:
 ~/jpl/mrcal/mrcal-show-distortion-off-pinhole --radial opencv5.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--opencv5-radial-distortion.svg
 #+end_example
 
-[[2021-02-02--parrot-drone-calibration/2021-02-02--opencv5-radial-distortion.svg]]
+[[2021-02-02--opencv5-radial-distortion.svg]]
 
