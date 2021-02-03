@@ -1,0 +1,71 @@
+* Overview
+
+For testing, Andrea ran some drone flights over the desert earlier, and we'd
+like to characterize the drone lens to improve our confidence in the results.
+
+She's using the [[https://www.parrot.com/us/drones/anafi][Parrot Anafi]] drone. Today we gathered some calibration images.
+Notes:
+
+- The camera has a rolling shutter. I moved slowly to not suffer from its
+  effects
+- There's no focus control; presumably auto-focus is always on. If that's true,
+  the lens focus at calibration time is different from the lens focus at runtime
+- There's a "zoom" control. It's possibly digital-zoom only (i.e. there isn't
+  any actual "zoom" in the lens). In any case, we kept this at its initial
+  setting: all the way zoomed-out.
+- There's no control for the aperture. I don't know if it's mechanically fixed,
+  or if there was some sort of automatic control
+- We used our MUSE chessboard: 10x10 corner grid, with a 7.7cm corner-corner
+  spacing. With this board, filling the imager meant getting to within ~ 1m of
+  the chessboard. The camera was auto-focusing, so there're no depth-of-field
+  issues
+
+So we mostly captured images on "auto", and hoped for the best.
+
+* Results
+
+The data and images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/][here]]. Run [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3][3]] is the best one, and the only one we
+analyze here. I ran two calibrations. Using =LENSMODEL_OPENCV5= (what pix4d
+uses):
+
+#+begin_example
+mrcal-calibrate-cameras --imagersize 4608 3456 --focal 2000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_OPENCV5 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
+#+end_example
+
+And with a splined model (richer, more flexible, higher-yet-more-accurate
+reported uncertainty):
+
+#+begin_example
+mrcal-calibrate-cameras --imagersize 4608 3456 --focal 2000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=28_Ny=21_fov_x_deg=80 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
+#+end_example
+
+Models:
+
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3/opencv5.cameramodel][opencv5]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3/splined.cameramodel][splined]]
+
+I'm assuming a pixel observation error to have standard deviation of 2 pixels.
+This is relatively high, but should reflect the blurring that was needed to
+smooth out the imager noise. Uncertainties at infinity:
+
+#+begin_example
+~/jpl/mrcal/mrcal-show-projection-uncertainty opencv5.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--uncertainty-opencv5.svg
+~/jpl/mrcal/mrcal-show-projection-uncertainty splined.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--uncertainty-splined.svg
+#+end_example
+
+Opencv5:
+
+[[2021-02-02--uncertainty-opencv5.svg]]
+
+Splined:
+
+[[2021-02-02--uncertainty-splined.svg]]
+
+Difference between the two. Also at infinity:
+
+#+begin_example
+~/jpl/mrcal/mrcal-show-projection-diff {opencv5,splined}.cameramodel --terminal 'svg size 800,600 noenhanced solid dynamic font ",14"' --hardcopy ../../uavsar.wiki/2021-02-02--parrot-drone-calibration/2021-02-02--diff-opencv5-splined.svg
+#+end_example
+
+[[2021-02-02--diff-opencv5-splined.svg]]
+
