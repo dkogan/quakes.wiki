@@ -1,4 +1,4 @@
 * UAVSAR imaging notes
 [[2021-01-11--calibration-analysis][UAVSAR camera calibration feasibility study]]
 
-[[2021-02-02--parrot-drone-calibration.org][Calibration of the Parrot Anafi drone]]
+[[2021-02-02--parrot-drone-calibration][Calibration of the Parrot Anafi drone]]
