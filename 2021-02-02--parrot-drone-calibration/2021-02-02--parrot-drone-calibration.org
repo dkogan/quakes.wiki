@@ -42,8 +42,9 @@ mrcal-calibrate-cameras --imagersize 4608 3456 --focal 2000 --outdir . --object-
 
 Models:
 
-- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3/opencv5.cameramodel][opencv5]]
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3/splined.cameramodel][splined]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3/opencv5.cameramodel][opencv5]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-02-02--parrot-drone-calibration/3/opencv5.cahvor][opencv5 using the .cahvor file format]]
 
 I'm assuming a pixel observation error to have standard deviation of 2 pixels.
 This is relatively high, but should reflect the blurring that was needed to
