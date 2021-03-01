@@ -286,21 +286,21 @@ behavior. The images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-01-11--c
 
 The email:
 
-  From: joseph.j.green@jpl.nasa.gov
-  To: curtis.w.padgett@jpl.nasa.gov, dmitriy.kogan@jpl.nasa.gov, andrea.donnellan@jpl.nasa.gov
-  Subject: Xenon 100mm Range vs F/# Target Images
-  Date: Sat 27 Feb 2021 03:28:30 PM PST
+#+begin_example
+From: joseph.j.green@jpl.nasa.gov
+To: curtis.w.padgett@jpl.nasa.gov, dmitriy.kogan@jpl.nasa.gov, andrea.donnellan@jpl.nasa.gov
+Subject: Xenon 100mm Range vs F/# Target Images
+Date: Sat 27 Feb 2021 03:28:30 PM PST
 
-Joe says:
+Sorry it took so long for me to get to this. Here are Target Images at a variety
+of ranges and F/#. The lens was always set for 100mm. The range finder battery
+was too low for it to give me any readings so the ranges are based on Google
+Earth measurements of landmarks in park (trees / tables...)
 
-  Sorry it took so long for me to get to this. Here are Target Images at a variety
-  of ranges and F/#. The lens was always set for 100mm. The range finder battery
-  was too low for it to give me any readings so the ranges are based on Google
-  Earth measurements of landmarks in park (trees / tables...)
-
-  The NEF are RAW imagers in Nikon's format. there is a command line utility
-  called dcraw on linux/Mac if you want to start with that otherwise I also
-  attached jpg versions...
+The NEF are RAW imagers in Nikon's format. there is a command line utility
+called dcraw on linux/Mac if you want to start with that otherwise I also
+attached jpg versions...
+#+end_example
 
 I looked at the smearing of the chessboard in the images to produce uncertainty
 numbers:
