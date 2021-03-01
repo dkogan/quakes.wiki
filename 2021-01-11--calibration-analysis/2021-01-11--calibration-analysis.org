@@ -51,7 +51,7 @@ spreadsheet to estimate the depth of field. It says that:
 This is problematic. Curtis thinks that it could work from 20ft (6m) out, so
 let's start with that maximally-optimistic setting.
 
-* Analysis
+* Initial analysis
 Let's start with the workhorse chessboard I have been using previously: a square
 10x10 grid with a spacing of 0.077m between adjacent corners. And let's run
 pinhole calibrations initially.
@@ -208,7 +208,7 @@ I expected much worse. It looks like the uncertainty in the best case
 (twice-as-big and double-dense chessboard) is 50% worse than in the pinhole
 case.
 
-* Fixed frames
+** Fixed frames
 I also looked at the possibility of using a total station to precisely localize
 the chessboard pose for each observation. This allows us to precisely compute
 the relative chesboard pose, and thus produce a more confident calibration.
@@ -262,7 +262,7 @@ analyses/dancing/dance-study.py --scan range \
 That's still decent. So following this more labor-intensive process can solve
 our problem.
 
-* Conclusion
+** Conclusion
 One way to make such long-lens, narrow-fov calibration work is to survey the
 chessboard geometry. Otherwise it's marginal:
 
@@ -278,3 +278,94 @@ Finally, we can do what pix4d does: calibrate the lens while gathering working
 imagery. I have not performed any uncertainty analysis in this case, but my
 suspicion is that this is the most promising direction.
 
+* Depth-of-field-aware studies
+
+Joe Green captured some chessboard images at different aperture settings and
+different distances. This gives us a sense of our actual depth of field
+behavior. The images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-01-11--calibration-analysis/depth-of-field-data][here]].
+
+The email:
+
+  From: joseph.j.green@jpl.nasa.gov
+  To: curtis.w.padgett@jpl.nasa.gov, dmitriy.kogan@jpl.nasa.gov, andrea.donnellan@jpl.nasa.gov
+  Subject: Xenon 100mm Range vs F/# Target Images
+  Date: Sat 27 Feb 2021 03:28:30 PM PST
+
+Joe says:
+
+  Sorry it took so long for me to get to this. Here are Target Images at a variety
+  of ranges and F/#. The lens was always set for 100mm. The range finder battery
+  was too low for it to give me any readings so the ranges are based on Google
+  Earth measurements of landmarks in park (trees / tables...)
+
+  The NEF are RAW imagers in Nikon's format. there is a command line utility
+  called dcraw on linux/Mac if you want to start with that otherwise I also
+  attached jpg versions...
+
+I looked at the smearing of the chessboard in the images to produce uncertainty
+numbers:
+
+|      | 12ft | 28ft | 65ft | 110ft | 165ft |
+|------+------+------+------+-------+-------|
+| f/4  |   15 |    8 |    4 |     2 |     1 |
+| f/8  |   10 |    6 |    3 |     1 |     1 |
+| f/11 |    6 |    3 |    2 |     1 |     1 |
+| f/16 |    5 |    3 |    1 |     1 |     1 |
+
+
+The shows the estimated pixel uncertainty as a function of
+distance-to-the-chessboard and aperture. These were obtained by Dima eyeballing
+the edges, not in any sort of principled way. Should be sufficient for /this/
+analysis.
+
+The initial conclusion is that this /is/ an issue. At our preferred aperture of
+f/8, it looks like we should be >100ft away to get good edges.
+
+What if we use the fuzzy too-close observations, but compensate for the
+out-of-focus images by getting a /lot/ of data? This assumes that the focus
+errors are unbiased; which isn't obviously true. In any case.
+
+f/8 at 12ft out:
+
+#+begin_src sh
+analyses/dancing/dance-study.py --scan Nframes \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100,1000 \
+               --range $((12.* 12.*2.54/100.)) \
+               --tilt-radius 70 \
+               --object-spacing 0.077 \
+               --object-width-n 10 --object-height-n 10 \
+               --observed-pixel-uncertainty 10 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanNframes-realistic-sigma-F8-12ft.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanNframes-realistic-sigma-F8-12ft.svg]]
+
+f/8 at 28ft out:
+
+#+begin_src sh
+analyses/dancing/dance-study.py --scan Nframes \
+               --Nscan-samples 4 \
+               --Ncameras 1 --Nframes 100,1000 \
+               --range $((28.* 12.*2.54/100.)) \
+               --tilt-radius 70 \
+               --object-spacing 0.077 \
+               --object-width-n 10 --object-height-n 10 \
+               --observed-pixel-uncertainty 6 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanNframes-realistic-sigma-F8-28ft.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanNframes-realistic-sigma-F8-28ft.svg]]
+
+As expected, the crisper images at 28ft aren't enough to overcome the
+uncertainty reduction we get due to the smaller apparent chessboards.
