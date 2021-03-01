@@ -368,4 +368,6 @@ analyses/dancing/dance-study.py --scan Nframes \
 [[2021-01-11--calibration-analysis--1camera-pinhole-0.077spacing-scanNframes-realistic-sigma-F8-28ft.svg]]
 
 As expected, the crisper images at 28ft aren't enough to overcome the
-uncertainty reduction we get due to the smaller apparent chessboards.
+uncertainty reduction we get due to the smaller apparent chessboards. And huge
+numbers of observations do appear to make this work. If the noise-due-to-focus
+is indeed unbiases and gaussian.
