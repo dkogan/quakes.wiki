@@ -110,7 +110,7 @@
 <g fill="none" color="black" stroke="black" stroke-width="0.50" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="gray" stroke="currentColor" stroke-width="0.50" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='gray' stroke-dasharray='2,4' class="gridline"  d='M74.84,141.31 L544.74,141.31 M760.83,141.31 L770.62,141.31  '/></g>
+	<path stroke='gray' stroke-dasharray='2,4' class="gridline"  d='M74.84,141.31 L770.62,141.31  '/></g>
 <g fill="none" color="gray" stroke="gray" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -188,7 +188,7 @@
 <g fill="none" color="black" stroke="black" stroke-width="0.50" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="gray" stroke="currentColor" stroke-width="0.50" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='gray' stroke-dasharray='2,4' class="gridline"  d='M596.43,532.80 L596.43,199.51 M596.43,73.51 L596.43,63.01  '/></g>
+	<path stroke='gray' stroke-dasharray='2,4' class="gridline"  d='M596.43,532.80 L596.43,115.51 M596.43,73.51 L596.43,63.01  '/></g>
 <g fill="none" color="gray" stroke="gray" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -201,7 +201,7 @@
 <g fill="none" color="black" stroke="black" stroke-width="0.50" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="gray" stroke="currentColor" stroke-width="0.50" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='gray' stroke-dasharray='2,4' class="gridline"  d='M726.82,532.80 L726.82,199.51 M726.82,73.51 L726.82,63.01  '/></g>
+	<path stroke='gray' stroke-dasharray='2,4' class="gridline"  d='M726.82,532.80 L726.82,115.51 M726.82,73.51 L726.82,63.01  '/></g>
 <g fill="none" color="gray" stroke="gray" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -273,91 +273,7 @@
 		L679.25,169.87 L686.28,165.65 L693.31,161.43 L700.34,157.21 L707.37,152.99 L714.40,148.77 L721.42,144.55 L728.45,140.33
 		L735.48,136.11 L742.51,131.89 L749.54,127.67 L756.56,123.45 L763.59,119.23 L770.62,115.01  '/></g>
 	</g>
-	<g id="gnuplot_plot_3" ><title>gnuplot_plot_3</title>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<g transform="translate(691.59,130.56)" stroke="none" fill="black" font-family="Arial" font-size="14.00"  text-anchor="end">
-		<text>stereographic</text>
-	</g>
-</g>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 86, 180, 233)'  d='M701.38,126.01 L751.04,126.01 M74.84,532.80 L81.87,528.58 L88.90,524.36 L95.92,520.14 L102.95,515.93 L109.98,511.71
-		L117.01,507.50 L124.04,503.29 L131.06,499.09 L138.09,494.89 L145.12,490.69 L152.15,486.50 L159.18,482.32 L166.21,478.14
-		L173.23,473.97 L180.26,469.81 L187.29,465.66 L194.32,461.51 L201.35,457.37 L208.37,453.25 L215.40,449.13 L222.43,445.03
-		L229.46,440.93 L236.49,436.85 L243.51,432.78 L250.54,428.72 L257.57,424.67 L264.60,420.64 L271.63,416.62 L278.65,412.61
-		L285.68,408.62 L292.71,404.65 L299.74,400.68 L306.77,396.74 L313.79,392.81 L320.82,388.90 L327.85,385.00 L334.88,381.12
-		L341.91,377.25 L348.94,373.41 L355.96,369.58 L362.99,365.77 L370.02,361.98 L377.05,358.20 L384.08,354.45 L391.10,350.71
-		L398.13,347.00 L405.16,343.30 L412.19,339.62 L419.22,335.96 L426.24,332.32 L433.27,328.70 L440.30,325.10 L447.33,321.53
-		L454.36,317.97 L461.38,314.43 L468.41,310.91 L475.44,307.42 L482.47,303.94 L489.50,300.48 L496.52,297.05 L503.55,293.64
-		L510.58,290.25 L517.61,286.87 L524.64,283.52 L531.67,280.20 L538.69,276.89 L545.72,273.60 L552.75,270.34 L559.78,267.09
-		L566.81,263.87 L573.83,260.67 L580.86,257.49 L587.89,254.33 L594.92,251.19 L601.95,248.07 L608.97,244.97 L616.00,241.90
-		L623.03,238.84 L630.06,235.81 L637.09,232.79 L644.11,229.80 L651.14,226.83 L658.17,223.87 L665.20,220.94 L672.23,218.03
-		L679.25,215.14 L686.28,212.27 L693.31,209.42 L700.34,206.59 L707.37,203.77 L714.40,200.98 L721.42,198.21 L728.45,195.46
-		L735.48,192.72 L742.51,190.01 L749.54,187.31 L756.56,184.64 L763.59,181.98 L770.62,179.34  '/></g>
-	</g>
-	<g id="gnuplot_plot_4" ><title>gnuplot_plot_4</title>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<g transform="translate(691.59,151.56)" stroke="none" fill="black" font-family="Arial" font-size="14.00"  text-anchor="end">
-		<text>equidistant</text>
-	</g>
-</g>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(230, 159,   0)'  d='M701.38,147.01 L751.04,147.01 M74.84,532.80 L81.87,528.58 L88.90,524.36 L95.92,520.14 L102.95,515.93 L109.98,511.72
-		L117.01,507.51 L124.04,503.30 L131.06,499.10 L138.09,494.91 L145.12,490.72 L152.15,486.54 L159.18,482.37 L166.21,478.21
-		L173.23,474.06 L180.26,469.91 L187.29,465.78 L194.32,461.66 L201.35,457.55 L208.37,453.46 L215.40,449.37 L222.43,445.30
-		L229.46,441.25 L236.49,437.21 L243.51,433.19 L250.54,429.18 L257.57,425.19 L264.60,421.22 L271.63,417.26 L278.65,413.32
-		L285.68,409.41 L292.71,405.51 L299.74,401.63 L306.77,397.77 L313.79,393.93 L320.82,390.11 L327.85,386.31 L334.88,382.54
-		L341.91,378.79 L348.94,375.06 L355.96,371.35 L362.99,367.66 L370.02,364.00 L377.05,360.36 L384.08,356.75 L391.10,353.16
-		L398.13,349.59 L405.16,346.05 L412.19,342.53 L419.22,339.04 L426.24,335.57 L433.27,332.13 L440.30,328.71 L447.33,325.31
-		L454.36,321.95 L461.38,318.61 L468.41,315.29 L475.44,312.00 L482.47,308.73 L489.50,305.49 L496.52,302.28 L503.55,299.09
-		L510.58,295.93 L517.61,292.80 L524.64,289.69 L531.67,286.60 L538.69,283.54 L545.72,280.51 L552.75,277.50 L559.78,274.52
-		L566.81,271.56 L573.83,268.63 L580.86,265.73 L587.89,262.85 L594.92,259.99 L601.95,257.16 L608.97,254.36 L616.00,251.58
-		L623.03,248.82 L630.06,246.09 L637.09,243.38 L644.11,240.70 L651.14,238.04 L658.17,235.41 L665.20,232.80 L672.23,230.21
-		L679.25,227.65 L686.28,225.11 L693.31,222.60 L700.34,220.10 L707.37,217.63 L714.40,215.19 L721.42,212.76 L728.45,210.36
-		L735.48,207.98 L742.51,205.62 L749.54,203.29 L756.56,200.97 L763.59,198.68 L770.62,196.41  '/></g>
-	</g>
-	<g id="gnuplot_plot_5" ><title>gnuplot_plot_5</title>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<g transform="translate(691.59,172.56)" stroke="none" fill="black" font-family="Arial" font-size="14.00"  text-anchor="end">
-		<text>equisolid angle</text>
-	</g>
-</g>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(240, 228,  66)'  d='M701.38,168.01 L751.04,168.01 M74.84,532.80 L81.87,528.58 L88.90,524.36 L95.92,520.14 L102.95,515.93 L109.98,511.72
-		L117.01,507.51 L124.04,503.31 L131.06,499.11 L138.09,494.92 L145.12,490.74 L152.15,486.56 L159.18,482.40 L166.21,478.24
-		L173.23,474.10 L180.26,469.97 L187.29,465.84 L194.32,461.74 L201.35,457.64 L208.37,453.56 L215.40,449.49 L222.43,445.44
-		L229.46,441.41 L236.49,437.39 L243.51,433.39 L250.54,429.41 L257.57,425.45 L264.60,421.50 L271.63,417.58 L278.65,413.68
-		L285.68,409.79 L292.71,405.93 L299.74,402.09 L306.77,398.28 L313.79,394.48 L320.82,390.71 L327.85,386.97 L334.88,383.24
-		L341.91,379.54 L348.94,375.87 L355.96,372.22 L362.99,368.59 L370.02,365.00 L377.05,361.42 L384.08,357.88 L391.10,354.36
-		L398.13,350.86 L405.16,347.40 L412.19,343.96 L419.22,340.54 L426.24,337.16 L433.27,333.80 L440.30,330.47 L447.33,327.17
-		L454.36,323.89 L461.38,320.65 L468.41,317.43 L475.44,314.23 L482.47,311.07 L489.50,307.94 L496.52,304.83 L503.55,301.75
-		L510.58,298.70 L517.61,295.67 L524.64,292.68 L531.67,289.71 L538.69,286.77 L545.72,283.86 L552.75,280.97 L559.78,278.12
-		L566.81,275.29 L573.83,272.48 L580.86,269.71 L587.89,266.96 L594.92,264.24 L601.95,261.55 L608.97,258.88 L616.00,256.24
-		L623.03,253.62 L630.06,251.04 L637.09,248.48 L644.11,245.94 L651.14,243.43 L658.17,240.95 L665.20,238.49 L672.23,236.05
-		L679.25,233.65 L686.28,231.26 L693.31,228.91 L700.34,226.57 L707.37,224.26 L714.40,221.98 L721.42,219.72 L728.45,217.48
-		L735.48,215.27 L742.51,213.08 L749.54,210.91 L756.56,208.76 L763.59,206.64 L770.62,204.54  '/></g>
-	</g>
-	<g id="gnuplot_plot_6" ><title>gnuplot_plot_6</title>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<g transform="translate(691.59,193.56)" stroke="none" fill="black" font-family="Arial" font-size="14.00"  text-anchor="end">
-		<text>orthogonal</text>
-	</g>
-</g>
-<g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(  0, 114, 178)'  d='M701.38,189.01 L751.04,189.01 M74.84,532.80 L81.87,528.58 L88.90,524.36 L95.92,520.14 L102.95,515.93 L109.98,511.72
-		L117.01,507.52 L124.04,503.32 L131.06,499.13 L138.09,494.95 L145.12,490.78 L152.15,486.63 L159.18,482.48 L166.21,478.34
-		L173.23,474.22 L180.26,470.12 L187.29,466.03 L194.32,461.96 L201.35,457.90 L208.37,453.87 L215.40,449.85 L222.43,445.86
-		L229.46,441.88 L236.49,437.93 L243.51,434.00 L250.54,430.10 L257.57,426.22 L264.60,422.36 L271.63,418.54 L278.65,414.73
-		L285.68,410.96 L292.71,407.21 L299.74,403.49 L306.77,399.80 L313.79,396.14 L320.82,392.51 L327.85,388.91 L334.88,385.34
-		L341.91,381.80 L348.94,378.30 L355.96,374.82 L362.99,371.38 L370.02,367.97 L377.05,364.60 L384.08,361.25 L391.10,357.94
-		L398.13,354.67 L405.16,351.43 L412.19,348.22 L419.22,345.05 L426.24,341.91 L433.27,338.81 L440.30,335.74 L447.33,332.70
-		L454.36,329.70 L461.38,326.74 L468.41,323.81 L475.44,320.92 L482.47,318.06 L489.50,315.23 L496.52,312.44 L503.55,309.69
-		L510.58,306.97 L517.61,304.28 L524.64,301.63 L531.67,299.01 L538.69,296.43 L545.72,293.89 L552.75,291.37 L559.78,288.89
-		L566.81,286.45 L573.83,284.04 L580.86,281.66 L587.89,279.31 L594.92,277.00 L601.95,274.72 L608.97,272.48 L616.00,270.27
-		L623.03,268.09 L630.06,265.94 L637.09,263.82 L644.11,261.74 L651.14,259.69 L658.17,257.67 L665.20,255.68 L672.23,253.72
-		L679.25,251.79 L686.28,249.90 L693.31,248.03 L700.34,246.19 L707.37,244.39 L714.40,242.61 L721.42,240.87 L728.45,239.15
-		L735.48,237.46 L742.51,235.80 L749.54,234.17 L756.56,232.57 L763.59,230.99 L770.62,229.45  '/></g>
-	</g>
-<g fill="none" color="white" stroke="rgb(  0, 114, 178)" stroke-width="2.00" stroke-linecap="butt" stroke-linejoin="miter">
+<g fill="none" color="white" stroke="rgb(  0, 158, 115)" stroke-width="2.00" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="2.00" stroke-linecap="butt" stroke-linejoin="miter">
 </g>
@@ -367,7 +283,7 @@
 	<path stroke='black'  d='M74.84,63.01 L74.84,532.80 L770.62,532.80 L770.62,63.01 L74.84,63.01 Z  '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(422.73,36.06)" stroke="none" fill="black" font-family="Arial" font-size="14.00"  text-anchor="middle">
-		<text>Effects of LENSMODEL_OPENCV5: radial distortion. Red: x edges. Green: y edges. Blue: corners</text>
+		<text>Off-pinhole effects of LENSMODEL_OPENCV5: radial distortion. Red: x edges. Green: y edges. Blue: corners</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">

@@ -96,7 +96,10 @@ In [2]: show_residuals_directions(0, hardcopy='../../uavsar.wiki/2021-03-04--ana
 
 [[2021-03-04--worst-residuals-directions-splined.png]]
 
-xxxxxxxxx
+Clearly the errors in the two opencv models do cluster as a function of the
+pixel coordinate, so both of those clearly don't fit the data well, and have a
+bias. The splined model /does/ fit the data well. How significant is the
+difference?
 
 The splined model produces a reasonable-looking uncertainty-at-infinity plot:
 
@@ -105,6 +108,10 @@ mrcal-show-projection-uncertainty splined.cameramodel --hardcopy ../../uavsar.wi
 #+end_src
 
 [[2021-03-04--uncertainty-splined.png]]
+
+This is the only uncertainty plot that matters: the uncertainties from lean
+models are correct only if we know for a fact that the true lens is described by
+those models. But we just showed that this isn't the case.
 
 Looks like I did a better job hitting the right edge of the imager, and the
 corners there. Where we have data, the uncertainty is reasonable.
@@ -134,7 +141,8 @@ mrcal-show-projection-diff {opencv8,splined}.cameramodel --valid-intrinsics-regi
 
 No; about the same. Given our uncertainty values and the fact that we have a
 rolling shutter /and/ a moving focus /and/ a potentially moving aperture, I'll
-say all 3 of these are equivalent.
+say all 3 of these are probably interchangeable. The opencv models /do/ have a
+bias, but it's small.
 
 How much does the radial distortion deviate from a pinhole projection?
 
@@ -144,14 +152,13 @@ mrcal-show-distortion-off-pinhole --radial opencv5.cameramodel --hardcopy ../../
 
 [[2021-03-04--opencv5-radial-distortion.svg]]
 
+Somewhat! Clearly the [[2021-02-02--parrot-drone-calibration][rectilinear images I processed previously]] weren't just
+cropped, but they were /also/ remapped to a pinhole projection.
 
-xxxxxxxxxx
+So my conclusion is that for the time being we can use the =LENSMODEL_OPENCV5=
+models. The fancier models are better, but not by enough to be clearly
+noticeable above all our other sources of error.
 
-The alignment is so close, it's hard to see, but we have the radial distortion
-term sitting right on top of the line we get from a pinhole model.
-
-So my conclusion is that this lens is represented well by =LENSMODEL_OPENCV5=,
-and even =LENSMODEL_PINHOLE= would do OK /in the areas we were able to get
-data/. We didn't get a good read on the edges, and it wouldn't work as well
-there. And we should get more data to bring the uncertainties even lower, but
-this gives us a good sense.
+If we care a lot, we should redo this with an easel, and with more careful data
+gathering to hit all the corners and edges even better. And we should then use
+the splined model.
