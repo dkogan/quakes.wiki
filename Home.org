@@ -1,4 +1,21 @@
 * UAVSAR imaging notes
 [[2021-01-11--calibration-analysis][UAVSAR camera calibration feasibility study]]
 
-[[2021-02-02--parrot-drone-calibration][Calibration of the Parrot Anafi drone]]
+** Calibration of the Parrot Anafi drone
+This is the drone Andrea uses to capture aerial images. It has two
+image-capture modes:
+
+- Rectilinear: 4608x3456
+- Wide: 5344x4016
+
+It looks like the "wide" mode reports the straight-from-the-camera images, and
+the "rectilinear" is cropped and reprojected to a pinhole model. We want the
+"wide" images. The image capture software defaults to "rectilinear" mode,
+however, and the user must know to switch modes.
+
+First we computed the [[2021-02-02--parrot-drone-calibration][calibration of the "rectilinear" images]]. This was a
+mistake. I didn't realize that these two modes existed.
+
+Once I realized there're two modes, I compute the [[2021-03-04--anafi-parrot-cal-redo-with-right-resolution][calibration of the "wide"
+images]]. /This/ is what we should be using.
+

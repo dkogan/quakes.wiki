@@ -1,3 +1,20 @@
+* NOTE
+
+*These were computed off a processed camera mode by mistake. See [[2021-03-04--anafi-parrot-cal-redo-with-right-resolution][calibration of
+the "wide" images]] for the models*
+
+The Parrot Anafi drone has two image-capture modes:
+
+- Rectilinear: 4608x3456
+- Wide: 5344x4016
+
+It looks like the "wide" mode reports the straight-from-the-camera images, and
+the "rectilinear" is cropped and reprojected to a pinhole model. We want the
+"wide" images. The image capture software defaults to "rectilinear" mode,
+however, and the user must know to switch modes.
+
+This page describes rectilinear images, which were collected by mistake.
+
 * Overview
 
 For testing, Andrea ran some drone flights over the desert earlier, and we'd

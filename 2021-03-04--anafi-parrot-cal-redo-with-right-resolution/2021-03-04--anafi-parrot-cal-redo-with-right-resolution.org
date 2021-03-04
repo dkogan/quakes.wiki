@@ -1,0 +1,157 @@
+* NOTE
+
+The Parrot Anafi drone has two image-capture modes:
+
+- Rectilinear: 4608x3456
+- Wide: 5344x4016
+
+It looks like the "wide" mode reports the straight-from-the-camera images, and
+the "rectilinear" is cropped and reprojected to a pinhole model. We want the
+"wide" images. The image capture software defaults to "rectilinear" mode,
+however, and the user must know to switch modes.
+
+[[2021-02-02--parrot-drone-calibration][Previously]] I computed the calibration off rectilinear images by mistake. This
+page describes the "right" calibration, that uses the "wide" images.
+
+* Overview
+
+For testing, Andrea ran some drone flights over the desert earlier, and we'd
+like to characterize the drone lens to improve our confidence in the results.
+
+She's using the [[https://www.parrot.com/us/drones/anafi][Parrot Anafi]] drone. Today we gathered some calibration images.
+Notes:
+
+- The camera has a rolling shutter. I moved slowly to not suffer from its
+  effects, but I clearly see small-but-correlated-and-inexplicable errors that
+  are likely due to the rolling shutter. These are on the order of 2 pixels.
+- There's no focus control; presumably auto-focus is always on. If that's true,
+  the lens focus at calibration time is different from the lens focus at
+  runtime, which is another unmodeled source of error
+- There's a "zoom" control. It's possibly digital-zoom only (i.e. there isn't
+  any actual "zoom" in the lens). In any case, we kept this at its initial
+  setting: all the way zoomed-out.
+- There's no control for the aperture. I don't know if it's mechanically fixed,
+  or if there was some sort of automatic control. This could be a source of
+  error
+- We used our MUSE chessboard: 10x10 corner grid, with a 7.7cm corner-corner
+  spacing. With this board, filling the imager meant getting to within ~ 1m of
+  the chessboard. The camera was auto-focusing, so there're no depth-of-field
+  issues
+
+So we mostly captured images on "auto", and hoped for the best.
+
+* Results
+
+The data and images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/][here]]. I processed the data with 3 different models
+(links point to the =.cameramodel= files):
+
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/opencv5.cameramodel][=LENSMODEL_OPENCV5=]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/opencv8.cameramodel][=LENSMODEL_OPENCV8=]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/splined.cameramodel][=LENSMODEL_SPLINED_STEREOGRAPHIC_...=]]
+
+Commands:
+
+#+begin_src sh
+mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_OPENCV5 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
+
+mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_OPENCV8 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
+
+mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=28_Ny=21_fov_x_deg=90 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
+#+end_src
+
+I moved the chessboard slowly, but the board was still hand-held, and was always
+moving somewhat. This interacts with the rolling shutter of this camera to
+produce small (because I was moving slowly) but systematic errors in the solve.
+Worst-fitting image in the splined model solve:
+
+#+begin_example
+In [3]: show_residuals_observation_worst(0, vectorscale=100,
+                                         hardcopy='../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--worst-residuals.png')
+#+end_example
+
+[[2021-03-04--worst-residuals.png]]
+
+Here the residuals were scaled up by a factor of 100 for clarity, so even worst
+point is still only ~2.5 pixels off. These patterns dominate the errors with all
+3 models. I don't know for a /fact/ that these are the results of a rolling
+shutter, but this was the issue the last time I saw inexplicable errors such as
+this. If we're concerned, we should redo this with an easel.
+
+Let's still try to compare the performance of the 3 models. Are there systematic
+errors across the imager? I did this for all 3:
+
+#+begin_example
+In [2]: show_residuals_directions(0, hardcopy='../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--worst-residuals-directions-opencv5.png')
+#+end_example
+
+=LENSMODEL_OPENCV5=:
+
+[[2021-03-04--worst-residuals-directions-opencv5.png]]
+
+=LENSMODEL_OPENCV8=
+
+[[2021-03-04--worst-residuals-directions-opencv8.png]]
+
+=LENSMODEL_SPLINED_STEREOGRAPHIC_...=
+
+[[2021-03-04--worst-residuals-directions-splined.png]]
+
+xxxxxxxxx
+
+The splined model produces a reasonable-looking uncertainty-at-infinity plot:
+
+#+begin_src sh
+mrcal-show-projection-uncertainty splined.cameramodel --hardcopy ../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--uncertainty-splined.png
+#+end_src
+
+[[2021-03-04--uncertainty-splined.png]]
+
+Looks like I did a better job hitting the right edge of the imager, and the
+corners there. Where we have data, the uncertainty is reasonable.
+
+We'd like to be able to use a simpler model for processing. In particular, Pix4d
+uses =LENSMODEL_OPENCV5= (4 pinhole parameters, 2 tangential distortion
+parameters, 3 polynomial radial distortion parameters), so it'd be nice to be
+able to use that compare apples to apples. How different is the
+=LENSMODEL_OPENCV5= model from the splined model?
+
+At infinity:
+
+#+begin_example
+mrcal-show-projection-diff {opencv5,splined}.cameramodel --valid-intrinsics-region --unset key --hardcopy ../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--diff-opencv5-splined.png
+#+end_example
+
+[[2021-03-04--diff-opencv5-splined.png]]
+
+Pretty close, and around the expected uncertainty /in the regions where we have
+data/. Is the richer =LENSMODEL_OPENCV8= model any better?
+
+#+begin_example
+mrcal-show-projection-diff {opencv8,splined}.cameramodel --valid-intrinsics-region --unset key --hardcopy ../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--diff-opencv8-splined.png
+#+end_example
+
+[[2021-03-04--diff-opencv8-splined.png]]
+
+No; about the same. Given our uncertainty values and the fact that we have a
+rolling shutter /and/ a moving focus /and/ a potentially moving aperture, I'll
+say all 3 of these are equivalent.
+
+How much does the radial distortion deviate from a pinhole projection?
+
+#+begin_example
+mrcal-show-distortion-off-pinhole --radial opencv5.cameramodel --hardcopy ../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--opencv5-radial-distortion.svg
+#+end_example
+
+[[2021-03-04--opencv5-radial-distortion.svg]]
+
+
+xxxxxxxxxx
+
+The alignment is so close, it's hard to see, but we have the radial distortion
+term sitting right on top of the line we get from a pinhole model.
+
+So my conclusion is that this lens is represented well by =LENSMODEL_OPENCV5=,
+and even =LENSMODEL_PINHOLE= would do OK /in the areas we were able to get
+data/. We didn't get a good read on the edges, and it wouldn't work as well
+there. And we should get more data to bring the uncertainties even lower, but
+this gives us a good sense.
