@@ -108,7 +108,7 @@ georeferencing      = warning
 Works on the compute nodes only. I don't know about the "setNativeLocks" error.
 Resulting report looks good, I think:
 
-http://fatty.jpl.nasa.gov/test-10images-project/1_initial/report/html/
+[[http://fatty.jpl.nasa.gov/test-10images-project/1_initial/report/html/]]
 
 * Discussion
 We can't just install the packages because
