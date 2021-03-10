@@ -1,0 +1,339 @@
+* Overview
+
+We want to get software from an unfriendly vendor (prebuilt pix4d =.deb=
+packages targeted for Ubuntu/bionic) running on an unfriendly server (lonestar
+supercomputer runnin SuSE something; locked-down for good reason). This is a
+pain, but possible. Process described here.
+
+* Upstream
+
+Package links came from this email:
+
+#+begin_example
+From: Parker, Jay W (US 335N) <jay.w.parker@jpl.nasa.gov>
+To: Kogan, Dima (US 347J) <dmitriy.kogan@jpl.nasa.gov>
+Subject: Pix4d engine debian obstacle
+Date: Mon 08 Mar 2021 10:04:31 AM PST
+#+end_example
+
+- [[https://prod-pix4d-lib-public.s3.amazonaws.com/engine/1.4.2/python3-pix4dengine_1.4.2_amd64.deb][Pix4D engine 1.4.2]]
+- [[https://prod-pix4d-lib-public.s3.amazonaws.com/engine_modules/python3-automarking_0.6.3_amd64.deb][AutoGCP 0.6.3]]
+
+Pix4D instructions:
+
+https://developer.pix4d.com/server/1.4.2/release_notes.html
+
+Note that the instruction url is versioned, and should match the version of the
+Pix4D package above.
+
+So far I have only touched the "Pix4D engine" package.
+
+* Quickstart
+
+This section describes how to do the thing. For details about the issues and the
+solutions, see the "Discussion" section.
+
+Everywhere in this document I assume we have these environment variables
+defined:
+
+#+begin_src sh
+export H=$HOME
+export C=$H/bionic-amd64
+export PIX4D=$H/pix4d
+#+end_src
+
+This is in my =~.zshenv=. =$C= is the Ubuntu install and =$PIX4D= is the root of
+the Pix4D packages.
+
+I have a small 10-image problem, and I use the quickstart script from [[https://developer.pix4d.com/server/1.4.2/release_notes.html][pix4d's
+release notes]] with the problem name, image path and the credentials filled in
+
+=~dkogan/pix4d/quickstart.py=:
+
+#+begin_src python
+#!/usr/bin/python3
+
+from pix4dengine import create_project, login_seat
+from pix4dengine.pipeline import Pipeline
+from pix4dengine.exports import get_report
+
+
+def run(proj_name, image_dirs):
+    # Create a project
+    project = create_project(proj_name, image_dirs=image_dirs)
+
+    # Calibrate the cameras in the project
+    pipeline = Pipeline(algos=["CALIB"])
+    pipeline.run(project)
+
+    # Access the calibration quality report
+    return get_report(project)
+
+
+def main(*credentials):
+    # Acquire the authorization to use Pix4Dengine from the Pix4D licensing system
+    login_seat(*credentials)
+
+    quality_report = run("test-10images-project", "/home1/08078/dkogan/pix4d/test-10images")
+
+    print(quality_report.calibration_quality_status())
+
+
+if __name__ == "__main__":
+    email = XXXXXXXXXXXXXXXX
+    licenseKey = XXXXXXXXXXXXXX
+    main(email, licenseKey)
+#+end_src
+
+I run this using the fancy =~dkogan/pix4d/run= script. Script development
+described in the "Discussion" section:
+
+#+begin_example
+dkogan@nid00013:~/pix4d$ $PIX4D/run $PIX4D/quickstart.py
+
+setNativeLocks failed: "Unknown error 524"
+Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
+setNativeLocks failed: "Unknown error 524"
+setNativeLocks failed: "Unknown error 524"
+Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
+setNativeLocks failed: "Unknown error 524"
+Calibration quality status:
+images              = success
+dataset             = success
+camera_optimization = failure
+matching            = success
+georeferencing      = warning
+#+end_example
+
+Works on the compute nodes only. I don't know about the "setNativeLocks" error.
+Resulting report looks good, I think:
+
+http://fatty.jpl.nasa.gov/test-10images-project/1_initial/report/html/
+
+* Discussion
+We can't just install the packages because
+
+- We're sitting on the wrong distro. If we had sources, we would target the
+  binaries for the "right" distro
+
+- We don't have root. If we had root, we could install the targetted distro the
+  a subdirectory, and =chroot= into it
+
+We can't "install" the package, but we need its contents, so I extract them into
+a directory on disk:
+
+#+begin_src sh
+ar x python3-pix4dengine_1.4.2_amd64.deb
+
+tar xvfz control.tar.gz
+
+tar xvfz data.tar.gz
+#+end_src
+
+I extracted to =~dkogan/pix4d= on lonestar. Their package are wrong in at least
+2 ways:
+
+- They're putting stuff into =/usr/local=
+- They're shipping local copies of many system libraries into a weird place
+  =usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib=. Since
+  they're requiring a specific distro anyway, this creates duplicate libraries,
+  and is a landmine just waiting to waste somebody's time
+
+That directory also contains Pix4D's own binaries. The biggest issue with this
+whole thing is libc versioning. The server has libc 2.22:
+
+#+begin_example
+dkogan@login2:/tmp$ ldd --version
+
+ldd (GNU libc) 2.22
+#+end_example
+
+While Pix4D's binaries need at least 2.25:
+
+#+begin_example
+dkogan@login2:/tmp$ objdump -p /home1/08078/dkogan/pix4d/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib/pyengine.cpython-36m-x86_64-linux-gnu.so
+
+...
+
+Version References:
+...
+  required from libc.so.6:
+    ...
+    0x06969185 0x00 33 GLIBC_2.25
+#+end_example
+
+Much of the Pix4D package is Python scripts and precompiled modules, targetting
+Python 3.6. lonestar has 3.4 and 3.7 available in the system, but there's 3.6 in
+=/opt/something=. It uses the system libc, however (too old), so we can't use
+it.
+
+This system-libc-too-old issue blocks most approaches that would reuse
+whatever's on the system, so we get an Ubuntu/bionic install into a directory,
+and try to use it, despite not being able to chroot.
+
+Normally I'd use =debootstrap= to install the OS locally, but apparently that
+requires root also. I'm sure there's a way around that, but I didn't feel like
+messing with it, so I just made the install on another box, and copied the files
+over. This Ubuntu/bionic install lives in =~dkogan/bionic-amd64=. We can't
+chroot into it the normal way. But we can use [[https://proot-me.github.io/][proot]] to do that instead: it's a
+tool that does some sort of =ptrace= hackery to get chroot running with an
+unprivileged user. This has some overhead, and creates some of its own issues,
+so I used this primarily to install packages into the Ubuntu/bionic install. The
+proot binary I'm using is at =~/proot=. I get a fake chroot (with a "root" user like this):
+
+#+begin_src sh
+LD_PRELOAD='' PATH=/bin:/usr/bin:/sbin:/usr/sbin PROOT_NO_SECCOMP=1 ./proot -b $H/packages -b pix4d -S bionic-amd64 /bin/bash
+#+end_src
+
+Resetting =LD_PRELOAD= and =PATH= disables some lonestar's funkyness that broke
+stuff. =PROOT_NO_SECCOMP= unbreaks proot on this box. Don't know why. Once in,
+the usual =apt= commands are broken on this box for some reason, and you need a
+funky option. I don't know why:
+
+#+begin_src sh
+apt-get -o APT::Sandbox::User=root install ...
+#+end_src
+
+Mostly I installed whatever was in Pix4D's =debian/control=, but it wasn't
+right, and was missing stuff (=libdbus-something= for instance). I didn't keep
+track of everything I installed. It's in the logs (=/var/log/apt...= and
+=/var/log/dpkg...=) if we need to figure that out.
+
+Alright. Now we have the target OS on disk and we have the packages we want to
+use on disk. We can target the various search paths (=PATH=, =LD_LIBRARY_PATH=,
+=PYTHONPATH=) and we can disable lonestar's breaking funk (it's own
+=LD_PRELOAD=), but since we're not chrooting /and/ we need to replace the libc,
+this isn't enough. Everything we touch will try to use the loader at a set path
+(=/lib64/ld-linux-x86-64.so.2=); there's no chroot, so this is the /system/
+loader, not the /target/ loader. But the version of ld /must/ match the version
+of /libc/ so this can't work. We /must/ force everything to use Ubuntu's loader.
+
+The easiest thing to do is to do that explicitly: instead of running
+=process=, run =$LOADER $C/usr/bin/process=. This breaks if
+
+- The application spawns some child processes. Those children will use the
+  default loader
+- Something somewhere uses =#!= lines: those will use the default loader, on top
+  of using an absolute path, which points to the system, not to Ubuntu
+
+We can fortunately use the [[https://github.com/NixOS/patchelf][patchelf]] tool. This can be used to rewrite the loader
+tag in the executable binary, so we can then execute =process= and it'll use the
+loader we want. The patchelf build I'm using lives in =~dkogan/patchelf-0.12=. I
+wrote two simple utilities to simplify my usage in this case:
+
+=~dkogan/show-loader=:
+
+#+begin_src sh
+#!/bin/bash
+
+~/patchelf-0.12/src/patchelf $1 --print-interpreter
+#+end_src
+
+and =~dkogan/set-loader=:
+
+#+begin_src sh
+#!/bin/bash
+export H=$HOME
+export C=$H/bionic-amd64
+export LOADER=$C/lib/x86_64-linux-gnu/ld-2.27.so
+
+cp $1 $1.backup
+
+echo "Before:"
+~/patchelf-0.12/src/patchelf $1 --print-interpreter
+
+echo ""
+~/patchelf-0.12/src/patchelf $1 --set-interpreter $LOADER
+
+echo "After:"
+~/patchelf-0.12/src/patchelf $1 --print-interpreter
+#+end_src
+
+We must explicitly patch all the binary executables we will use and whichever
+shared objects we will use that explicitly define a loader (some do, some
+don't). I didn't dare to change the loader on =/usr/bin/*=, so I did this one
+file at a time, as needed. You find out when it is needed because your
+application crashes. Often the culprit is not obvious. The ld debugging
+environment variables =LD_DEBUG= and =LD_DEBUG_OUTPUT= are very helpful. The
+=libs= log output is generally what you want.
+
+There were a number of subtleties here. I learned that explicitly linking the
+$LOADER into the executable is the wrong thing to do. ld and libc apparently
+each have a copy of malloc, the one in ld being minimal, and intended for
+bootstrapping. If you link ld into the application, it can pick the wrong
+malloc, and things die in mysterious ways.
+
+Another subtlely is symlinked libraries. Anything using the alternatives system
+uses links in =/etc/alternatives= but without a chroot those links were wrong,
+and an incompatible library from the system would be picked up, causing crashes.
+There are only a handful of libraries affected, so I =LD_PRELOAD= those.
+
+Generally the process is
+
+- Run pix4d with =LD_DEBUG=libs=
+- It crashes; look at the log to see if it ever accidentally used something from
+  the system and not from Ubuntu. If so, fix it. Either via a preload or
+  installing the missing package in the Ubuntu, or whatever
+
+Eventually you get everything. It still fails on the login nodes:
+
+#+begin_example
+$ $C/usr/bin/python3.6 $PIX4D/bin/tst.py
+
+Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
+Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
+
+libgomp: Thread creation failed: Resource temporarily unavailable
+#+end_example
+
+This has something to do with a resource limit on the login nodes clashing with
+what pix4d is asking for. Running on the compute nodes works, albeit with some
+alarming-looking-yet-apparently-benign errors I haven't yet investigated:
+
+#+begin_example
+$ $C/usr/bin/python3.6 $PIX4D/bin/tst.py
+
+setNativeLocks failed: "Unknown error 524"
+Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
+setNativeLocks failed: "Unknown error 524"
+initing. creating pipe
+initing. created pipe
+setNativeLocks failed: "Unknown error 524"
+Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
+setNativeLocks failed: "Unknown error 524"
+Calibration quality status:
+images              = success
+dataset             = success
+camera_optimization = failure
+matching            = success
+georeferencing      = warning
+#+end_example
+
+The resulting script that wraps up all the hackery lives in =~dkogan/pix4d/run=:
+
+#+begin_src sh
+#!/bin/zsh
+
+export H=$HOME
+export C=$H/bionic-amd64
+export PIX4D=$H/pix4d
+export PYTHONPATH=$PIX4D/usr/local/lib/python3.6/dist-packages
+
+
+# needed to manually resolve the /etc/alternative links
+export ALTERNATIVES=$C/usr/lib/x86_64-linux-gnu/blas/libblas.so.3:$C/usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3:$C/usr/lib/x86_64-linux-gnu/libgfortran.so.4
+
+# needed to pick up their shipped libraries, such as their qt5, which is newer
+# than what the distro ships
+LOCALLIBDIR=$PIX4D/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib
+
+export LD_LIBRARY_PATH=$LOCALLIBDIR:$C/lib:$C/lib/x86_64-linux-gnu:$C/usr/lib:$C/usr/lib/x86_64-linux-gnu:$C/lib64
+export PATH=$C/bin:$C/usr/bin
+
+export LOADER=$C/lib/x86_64-linux-gnu/ld-2.27.so
+export LIBC=$C/lib/x86_64-linux-gnu/libc-2.27.so
+
+export LD_PRELOAD=$LIBC:$ALTERNATIVES
+
+$C/usr/bin/python3.6 $1
+#+end_src
