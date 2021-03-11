@@ -337,3 +337,54 @@ export LD_PRELOAD=$LIBC:$ALTERNATIVES
 
 $C/usr/bin/python3.6 $1
 #+end_src
+
+* setNativeLocks failed: "Unknown error 524"
+
+What does this error mean? Looking around, it's in their build of Qt. I have
+sources, but not 100% sure which version they're using, so let's poke around the
+binaries for a bit first.
+
+It's in the =.rodata= section:
+
+#+begin_example
+dkogan@login2:~/pix4d/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib$ objdump -j .rodata -s libQt5Core.so.5 | grep -C3 setNativeLocks
+
+ 45bac0 6c656e61 6d652070 61737365 6420746f  lename passed to
+ 45bad0 2066756e 6374696f 6e000000 00000000   function.......
+ 45bae0 00000000 00000000 feffff3f 00000000  ...........?....
+ 45baf0 7365744e 61746976 654c6f63 6b732066  setNativeLocks f
+ 45bb00 61696c65 643a002f 70726f63 2f256c6c  ailed:./proc/%ll
+ 45bb10 642f6578 65000000 514c6f63 6b46696c  d/exe...QLockFil
+ 45bb20 653a2043 6f756c64 206e6f74 2072656d  e: Could not rem
+#+end_example
+
+The error message begins at =0x45baf0=. Something in the code is presumably
+using it?
+
+#+begin_example
+dkogan@login2:~/pix4d/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib$ objdump -D libQt5Core.so.5 | grep -C3 -i 45baf0
+
+  21c4b5:	00 
+  21c4b6:	e8 f5 0c e8 ff       	callq  9d1b0 <_ZNK14QMessageLogger7warningEv>
+  21c4bb:	4c 8d 6c 24 70       	lea    0x70(%rsp),%r13
+  21c4c0:	48 8d 35 29 f6 23 00 	lea    0x23f629(%rip),%rsi        # 45baf0 <_ZTS24QConfFileSettingsPrivate+0x130>
+  21c4c7:	ba 16 00 00 00       	mov    $0x16,%edx
+  21c4cc:	4c 89 ef             	mov    %r13,%rdi
+  21c4cf:	e8 bc 13 f1 ff       	callq  12d890 <_ZN7QString15fromUtf8_helperEPKci>
+...
+#+end_example
+
+Yeah. The function is =<QLockFilePrivate::tryLock_sys()=. I see this is Qt
+5.12.7. The source looks like [[https://github.com/qt/qtbase/blob/4903e45231b00fb8a06f0b3c60af764f13e831bd/src/corelib/io/qlockfile_unix.cpp#L163][this]]. So =flock()= is failing and returning =errno
+= 524=. This is not an error code I know about. In any case... I want to know
+the path to the lockfile. It's probably on some shared filesystem where I can't
+have lockfiles; or something. =strace= tells me this:
+
+#+begin_example
+34254 openat(AT_FDCWD, "/home1/08078/dkogan/.local/share/pix4d/common/19/icmdb.xml.lock", O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC, 0666) = 10
+34254 flock(10, LOCK_EX|LOCK_NB)        = -1 ENOTSUPP (Unknown error 524)
+#+end_example
+
+So yeah, that's exactly it. This =flock()= works on the login node, by the way.
+We now understand the issue, and if it turns out to actually be an issue, we
+know how to work on it
