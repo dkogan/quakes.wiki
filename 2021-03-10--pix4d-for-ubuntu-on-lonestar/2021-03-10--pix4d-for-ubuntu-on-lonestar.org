@@ -116,7 +116,7 @@ We can't just install the packages because
 - We're sitting on the wrong distro. If we had sources, we would target the
   binaries for the "right" distro
 
-- We don't have root. If we had root, we could install the targetted distro the
+- We don't have root. If we had root, we could install the targeted distro the
   a subdirectory, and =chroot= into it
 
 We can't "install" the package, but we need its contents, so I extract them into
