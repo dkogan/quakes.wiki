@@ -374,7 +374,7 @@ dkogan@login2:~/pix4d/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/py
 ...
 #+end_example
 
-Yeah. The function is =<QLockFilePrivate::tryLock_sys()=. I see this is Qt
+Yeah. The function is =QLockFilePrivate::tryLock_sys()=. I see this is Qt
 5.12.7. The source looks like [[https://github.com/qt/qtbase/blob/4903e45231b00fb8a06f0b3c60af764f13e831bd/src/corelib/io/qlockfile_unix.cpp#L163][this]]. So =flock()= is failing and returning =errno
 = 524=. This is not an error code I know about. In any case... I want to know
 the path to the lockfile. It's probably on some shared filesystem where I can't
