@@ -45,7 +45,7 @@ So we mostly captured images on "auto", and hoped for the best.
 The data and images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/][here]]. I processed the data with 3 different models
 (links point to the =.cameramodel= files):
 
-- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/cahvor.cameramodel][=LENSMODEL_CAHVOR=]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/cahvor.cameramodel][=LENSMODEL_CAHVOR=]] (converted to the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/cahvor.cahvor][.cahvor]] file format)
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/opencv5.cameramodel][=LENSMODEL_OPENCV5=]]
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/opencv8.cameramodel][=LENSMODEL_OPENCV8=]]
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/splined.cameramodel][=LENSMODEL_SPLINED_STEREOGRAPHIC_...=]]
