@@ -45,6 +45,7 @@ So we mostly captured images on "auto", and hoped for the best.
 The data and images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/][here]]. I processed the data with 3 different models
 (links point to the =.cameramodel= files):
 
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/cahvor.cameramodel][=LENSMODEL_CAHVOR=]]
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/opencv5.cameramodel][=LENSMODEL_OPENCV5=]]
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/opencv8.cameramodel][=LENSMODEL_OPENCV8=]]
 - [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/splined.cameramodel][=LENSMODEL_SPLINED_STEREOGRAPHIC_...=]]
@@ -52,6 +53,8 @@ The data and images live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-04--an
 Commands:
 
 #+begin_src sh
+mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_CAHVOR --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
+
 mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_OPENCV5 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
 
 mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir . --object-spacing 0.077 --object-width-n 10 --lensmodel LENSMODEL_OPENCV8 --corners-cache corners.vnl --observed-pixel-uncertainty 2.0 '*.JPG'
@@ -62,7 +65,8 @@ mrcal-calibrate-cameras --explore --imagersize 5344 4016 --focal 3000 --outdir .
 I moved the chessboard slowly, but the board was still hand-held, and was always
 moving somewhat. This interacts with the rolling shutter of this camera to
 produce small (because I was moving slowly) but systematic errors in the solve.
-Worst-fitting image in the splined model solve:
+Worst-fitting image in the splined model solve (including just one because this
+is similar for all the models):
 
 #+begin_example
 In [3]: show_residuals_observation_worst(0, vectorscale=100,
@@ -73,16 +77,20 @@ In [3]: show_residuals_observation_worst(0, vectorscale=100,
 
 Here the residuals were scaled up by a factor of 100 for clarity, so even worst
 point is still only ~2.5 pixels off. These patterns dominate the errors with all
-3 models. I don't know for a /fact/ that these are the results of a rolling
+4 models. I don't know for a /fact/ that these are the results of a rolling
 shutter, but this was the issue the last time I saw inexplicable errors such as
 this. If we're concerned, we should redo this with an easel.
 
-Let's still try to compare the performance of the 3 models. Are there systematic
-errors across the imager? I did this for all 3:
+Let's still try to compare the performance of the 4 models. Are there systematic
+errors across the imager? I did this for all 4:
 
 #+begin_example
 In [2]: show_residuals_directions(0, hardcopy='../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--worst-residuals-directions-opencv5.png')
 #+end_example
+
+=LENSMODEL_CAHVOR=:
+
+[[2021-03-04--worst-residuals-directions-cahvor.png]]
 
 =LENSMODEL_OPENCV5=:
 
@@ -120,7 +128,8 @@ We'd like to be able to use a simpler model for processing. In particular, Pix4d
 uses =LENSMODEL_OPENCV5= (4 pinhole parameters, 2 tangential distortion
 parameters, 3 polynomial radial distortion parameters), so it'd be nice to be
 able to use that compare apples to apples. How different is the
-=LENSMODEL_OPENCV5= model from the splined model?
+=LENSMODEL_OPENCV5= model from the splined model (our best estimate at the
+truth)?
 
 At infinity:
 
@@ -144,6 +153,17 @@ rolling shutter /and/ a moving focus /and/ a potentially moving aperture, I'll
 say all 3 of these are probably interchangeable. The opencv models /do/ have a
 bias, but it's small.
 
+What about the cahvor model. Is it usable as well? Its difference from the
+splined model:
+
+#+begin_example
+mrcal-show-projection-diff {cahvor,splined}.cameramodel --valid-intrinsics-region --unset key --hardcopy ../../uavsar.wiki/2021-03-04--anafi-parrot-cal-redo-with-right-resolution/2021-03-04--diff-cahvor-splined.png
+#+end_example
+
+[[2021-03-04--diff-cahvor-splined.png]]
+
+It is significantly worse.
+
 How much does the radial distortion deviate from a pinhole projection?
 
 #+begin_example
@@ -155,9 +175,9 @@ mrcal-show-distortion-off-pinhole --radial opencv5.cameramodel --hardcopy ../../
 Somewhat! Clearly the [[2021-02-02--parrot-drone-calibration][rectilinear images I processed previously]] weren't just
 cropped, but they were /also/ remapped to a pinhole projection.
 
-So my conclusion is that for the time being we can use the =LENSMODEL_OPENCV5=
-models. The fancier models are better, but not by enough to be clearly
-noticeable above all our other sources of error.
+So my conclusion is that we cannot use the CAHVOR model, but for the time being
+we can use the =LENSMODEL_OPENCV5= models. The fancier models are better, but
+not by enough to be clearly noticeable above all our other sources of error.
 
 If we care a lot, we should redo this with an easel, and with more careful data
 gathering to hit all the corners and edges even better. And we should then use
