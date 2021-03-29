@@ -1,7 +1,7 @@
-* UAVSAR imaging notes
+* Calibration of the long lenses for the flight
 [[2021-01-11--calibration-analysis][UAVSAR camera calibration feasibility study]]
 
-** Calibration of the Parrot Anafi drone
+* Calibration of the Parrot Anafi drone
 This is the drone Andrea uses to capture aerial images. It has two
 image-capture modes:
 
