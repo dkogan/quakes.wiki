@@ -182,7 +182,7 @@ so I used this primarily to install packages into the Ubuntu/bionic install. The
 proot binary I'm using is at =~/proot=. I get a fake chroot (with a "root" user like this):
 
 #+begin_src sh
-LD_PRELOAD='' PATH=/bin:/usr/bin:/sbin:/usr/sbin PROOT_NO_SECCOMP=1 ./proot -b $H/packages -b pix4d -S bionic-amd64 /bin/bash
+LD_PRELOAD='' PATH=/bin:/usr/bin:/sbin:/usr/sbin PROOT_NO_SECCOMP=1 ./proot -b packages -b pix4d -S bionic-amd64 /bin/bash
 #+end_src
 
 Resetting =LD_PRELOAD= and =PATH= disables some lonestar's funkyness that broke
