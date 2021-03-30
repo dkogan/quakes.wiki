@@ -335,7 +335,7 @@ export LIBC=$C/lib/x86_64-linux-gnu/libc-2.27.so
 
 export LD_PRELOAD=$LIBC:$ALTERNATIVES
 
-$C/usr/bin/python3.6 $1
+$C/usr/bin/python3.6 $*
 #+end_src
 
 * setNativeLocks failed: "Unknown error 524"
