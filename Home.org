@@ -20,6 +20,9 @@ Once I realized there're two modes, I compute the [[2021-03-04--anafi-parrot-cal
 images]]. /This/ is what we should be using.
 
 
-
 * Lonestar notes
 [[2021-03-10--pix4d-for-ubuntu-on-lonestar][Getting pix4d ubuntu packages running on lonestar]]
+
+* Pix4D run evaluation
+We processed the same dataset using Pix4D on different machines, and analyzed
+the runtime. [[2021-03-30--pix4d-studies-SV20190709][Results]].
