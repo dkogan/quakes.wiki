@@ -1,0 +1,578 @@
+* Overview
+Today (<2021-04-01 Thu>) Chris Assad and Dima did some optical glass tests, some
+more sync testing, camera refocusing and calibration.
+
+Previous sync test, calibraiton results live in the [[https://github.jpl.nasa.gov/cassad/QUAKES/issues/][bug tracker]] (issues #16 -
+#23).
+
+* Optical glass conclusions
+Reflections are a big issue. Shrouding the area around the cameras is critical.
+Even so, light does bounce from the glass to the cameras to the glass and back.
+So even the bright elements of the camera housings themselves are visible (like
+the blue circle around the FLIR lens). Shrouding that is important as well.
+Shroud everything.
+
+Refraction is an issue also. Meaning that as the glass is pitched back/forth in
+front of the cameras, the image is translated considerably. It is unknown how
+well the translation alone describes the effect. Today we lined up the glass
+more-or-less as it will sit in the plane, but the angle and position don't match
+the airplane perfectly /and/ the airplane will have a different piece of glass.
+So this is a source of error.
+
+* Sync test
+** Making .jpg images
+The image capture system currently saves "raw" files, which aren't readable by
+any standard tools. The "converter" that makes =.jpg= files out of these has
+[[https://github.jpl.nasa.gov/cassad/QUAKES/issues/6][multiple unresolved issues]] that makes it unusable. I finally gave up waiting for
+fixes, so I wrote my own thing:
+
+=jpg-from-raw--eo.cc=
+
+#+begin_src c
+#include <stdio.h>
+#include <stdlib.h>
+#include <FreeImage.h>
+
+#include <opencv2/imgproc.hpp>
+using namespace cv;
+
+
+#define MSG(fmt, ...) fprintf(stderr, "%s(%d) at %s(): " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
+
+#define W 5120
+#define H 3840
+
+int main(int argc, char* argv[])
+{
+    if(argc < 2)
+    {
+        MSG("Need at least one filename on the cmdline");
+        return 1;
+    }
+
+    FreeImage_Initialise(true);
+
+    Mat in  = Mat(H,W, CV_8UC1);
+    Mat out = Mat(H,W, CV_8UC3);
+
+    for(int i=1; i<argc; i++)
+    {
+        int l = strlen(argv[i]);
+        if(l < 4)
+        {
+            MSG("Image '%s' should be xxx.raw, but it is too short. Skipping", argv[i]);
+            continue;
+        }
+        if(0 != strcmp(&argv[i][l-4], ".raw"))
+        {
+            MSG("Image '%s' should be xxx.raw, but it isn't. Skipping", argv[i]);
+            continue;
+        }
+
+        FILE* fp = fopen(argv[i], "r");
+        if(fp == NULL)
+        {
+            MSG("Couldn't open '%s'", argv[i]);
+            return 1;
+        }
+
+        if(0 != fseek(fp, 200, SEEK_CUR))
+        {
+            MSG("Couldn't fseek(200)");
+            return 1;
+        }
+
+        if( W*H != fread((char*)in.ptr(), 1, W*H, fp) )
+        {
+            MSG("fread() returned the wrong number of bytes");
+            return 1;
+        }
+
+        cvtColor(in, out, COLOR_BayerRG2RGB);
+
+#if 0
+        if (enable_gray_world_alg)
+        {
+            //Sum the colour values in each channel
+            cv::Scalar sumImg = sum(MatRgbImage);
+
+            //normalise by the number of pixes in the image to obtain an extimate for the illuminant
+            cv::Scalar illum = sumImg / (MatRgbImage.rows * MatRgbImage.cols);
+
+            // Split the image into different channels
+            std::vector<cv::Mat> rgbChannels(3);
+
+            cv::split(MatRgbImage, rgbChannels);
+
+            //Assign the three colour channels to CV::Mat variables for processing
+            cv::Mat redImg = rgbChannels[0];
+            cv::Mat graanImg = rgbChannels[1];
+            cv::Mat blueImg = rgbChannels[2];
+
+
+            //calculate scale factor for normalisation you can use 255 instead
+            double scale = (illum(0) + illum(1) + illum(2)) / 3;
+
+            //correct for illuminant (white balancing)
+            redImg = redImg*scale / illum(0);
+            graanImg = graanImg*scale / illum(1);
+            blueImg = blueImg*scale / illum(2);
+
+            //Assign the processed channels back into vector to use in the cv::merge() function
+            rgbChannels[0] = redImg;
+            rgbChannels[1] = graanImg;
+            rgbChannels[2] = blueImg;
+
+            merge(rgbChannels, MatRgbImage);
+        }
+#endif
+
+        FIBITMAP* fib = FreeImage_ConvertFromRawBits((BYTE*)out.ptr(),
+                                                     W, H,
+                                                     3*W, 24,
+                                                     0,0,0,
+                                                     // Top row is stored first
+                                                     true);
+
+        // output file is ".jpg"
+        memcpy( &argv[i][l-3], "jpg", 3);
+        const char* filename_out = argv[i];
+        if(!FreeImage_Save(FIF_JPEG, fib, filename_out, JPEG_DEFAULT))
+        {
+            MSG("Couldn't save to '%s'", filename_out);
+            return 1;
+        }
+        FreeImage_Unload(fib);
+        fclose(fp);
+        MSG("Wrote '%s'", filename_out);
+    }
+
+    FreeImage_DeInitialise();
+
+    return 0;
+}
+
+#+end_src
+
+=jpg-from-raw--ir.c=
+#+begin_src c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdbool.h>
+#include <FreeImage.h>
+#include <string.h>
+
+#define MSG(fmt, ...) fprintf(stderr, "%s(%d) at %s(): " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
+
+#define W 640
+#define H 512
+
+int main(int argc, char* argv[])
+{
+    if(argc < 2)
+    {
+        MSG("Need at least one filename on the cmdline");
+        return 1;
+    }
+
+    FreeImage_Initialise(true);
+
+    char* buf = malloc(H*W*3);
+    if(buf == NULL)
+    {
+        MSG("Couldn't malloc()");
+        return 1;
+    }
+
+    for(int i=1; i<argc; i++)
+    {
+        int l = strlen(argv[i]);
+        if(l < 4)
+        {
+            MSG("Image '%s' should be xxx.raw, but it is too short. Skipping", argv[i]);
+            continue;
+        }
+        if(0 != strcmp(&argv[i][l-4], ".raw"))
+        {
+            MSG("Image '%s' should be xxx.raw, but it isn't. Skipping", argv[i]);
+            continue;
+        }
+
+        FILE* fp = fopen(argv[i], "r");
+        if(fp == NULL)
+        {
+            MSG("Couldn't open '%s'", argv[i]);
+            return 1;
+        }
+
+        if(0 != fseek(fp, 252, SEEK_CUR))
+        {
+            MSG("Couldn't fseek(252)");
+            return 1;
+        }
+
+        int nread = fread(buf, 1, W*H*3, fp);
+        if( W*H*3 != nread )
+        {
+            MSG("fread() returned the wrong number of bytes: %d instead of %d",
+                nread, W*H*3);
+            return 1;
+        }
+
+        FIBITMAP* fib = FreeImage_ConvertFromRawBits(buf,
+                                                     W, H,
+                                                     3*W, 24,
+                                                     0,0,0,
+                                                     // Top row is stored first
+                                                     true);
+
+        // output file is ".jpg"
+        memcpy( &argv[i][l-3], "jpg", 3);
+        const char* filename_out = argv[i];
+        if(!FreeImage_Save(FIF_JPEG, fib, filename_out, JPEG_DEFAULT))
+        {
+            MSG("Couldn't save to '%s'", filename_out);
+            return 1;
+        }
+        FreeImage_Unload(fib);
+        fclose(fp);
+        MSG("Wrote '%s'", filename_out);
+    }
+
+    FreeImage_DeInitialise();
+    free(buf);
+
+    return 0;
+}
+#+end_src
+
+Build like this:
+
+#+begin_src sh
+g++ jpg-from-raw-eo.cc -I/usr/include/opencv4 -o jpg-from-raw-eo `pkg-config --libs opencv4` -lfreeimage
+
+gcc jpg-from-raw--ir.c -o jpg-from-raw--ir -lfreeimage
+#+end_src
+
+These are a temporary stop gap until we can throw away all of this. I used these
+to generate =.jpg= images from all our data
+
+** Data massaging
+As described in bugs [[https://github.jpl.nasa.gov/cassad/QUAKES/issues/18][#18]] and [[https://github.jpl.nasa.gov/cassad/QUAKES/issues/17][#17]], lots of scripting is needed to pull out
+syncronized frames. I do that:
+
+#+begin_example
+( echo '# filename camera time'; ls images/*.jpg | awk '{ f=$0; gsub("[/_.]"," ",$0); gsub("SN","",$5); print f,$5,$2$3$4}' ) > metadata.vnl
+
+< metadata.vnl vnl-filter -p time --skipcomments | vnl-sort -k time | uniq | vnl-filter --sub 'frame() { if(diff(time)>100) {f++;} return f?f:0; }' -p f='frame()',time > time-ignore-small-diffs.vnl
+
+mkdir normalized
+
+vnl-join -j time -o 1.filename,1.camera,2.f metadata.vnl time-ignore-small-diffs.vnl | vnl-filter --perl --eval "printf('ln -fs ../%s normalized/frame%d-cam%d.jpg' . \"\n\",filename,f,camera)" > normalize
+
+sh normalize
+#+end_example
+
+** Duplicates
+As the last time. Do we have duplicated reported frames:
+
+#+begin_example
+dima@fatty:/home/cassad/sync-test-20210401/test1$ md5sum images/*.jpg | sort | awk '{print $2,$1}' | uniq -D -f1
+
+
+dima@fatty:/home/cassad/sync-test-20210401/test2$ md5sum images/*.jpg | sort | awk '{print $2,$1}' | uniq -D -f1
+
+images/20210401_142428_281_SN330075_947.jpg 666b163a6e039d40d9c52063d52961ce
+images/20210401_142428_781_SN330075_948.jpg 666b163a6e039d40d9c52063d52961ce
+images/20210401_142329_281_SN330075_829.jpg b10d40d01b2686acb5f6d9d0dcd9558a
+images/20210401_142329_781_SN330075_830.jpg b10d40d01b2686acb5f6d9d0dcd9558a
+#+end_example
+
+We still do: two sets of two duplicates in EO images. I just looked at these.
+They look fine. Except they appear twice.
+
+My tool has trouble with the low-res IR images. I need to upsample them to make
+this work. I'm [[https://github.jpl.nasa.gov/maritime-robotics/hr20km-lite/commit/d5c58f109df64f22941c3dea55d435415ae3e9ee][here]]. And I applied this patch:
+
+#+begin_src diff
+diff --git a/test-stability.py b/test-stability.py
+index cdd2e87..cd5c5df 100755
+--- a/test-stability.py
++++ b/test-stability.py
+@@ -522,14 +522,33 @@ def compute_extrinsics_and_tag_locus_from_one_tag():
+             print(f"## Frame doesn't have images for all the cameras. Skipping this frame")
+             continue
+ 
+-        detections_cams = [detector.detect(im) for im in images]
++        def detect(image):
++            if image.shape[0]<1000:
++                # ir. I use an upscaled image for the detections
++                im_upscaled = cv2.resize(image,
++                                         (image.shape[-1]*2, image.shape[-2]*2))
++                detections = detector_ir.detect(im_upscaled)
++
++                # downscaling by a factor of 2. Image CORNERS match
++                #   ( -0.5,  -0.5) -> (     -0.5,    -0.5)
++                #   (W-0.5, H-0.5) -> (W/2 - 0.5, H/2-0.5)
++                def downscale_center(d):
++                    d['center'] = (d['center'] + 0.5)/2. - 0.5
++                    return d
++                return [ downscale_center(d) for d in detections]
++            else:
++                return detector.detect(image)
++
++
++        detections_cams = [detect(im) for im in images]
+ 
+         detections_cams = \
+             [ [ d for d in detections if d['id'] == args.apriltag_ID] \
+               for detections in detections_cams ]
+ 
+-        if any(len(detections) != 1 for detections in detections_cams):
+-            print(f"## Must have observed exactly one tag with id {args.apriltag_ID} in all the cameras. Skipping this frame")
++        Ndetections_cams = [len(detections) for detections in detections_cams]
++        if any(N != 1 for N in Ndetections_cams):
++            print(f"## Must have observed exactly one tag with id {args.apriltag_ID} in all the cameras. Got {Ndetections_cams}. Skipping this frame")
+             write_images_of_interest(images)
+             continue
+ 
+@@ -865,7 +885,25 @@ def rotation_angle(image, tag_locus,
+ 
+     image = image[xy01[1]:xy01[3],xy01[0]:xy01[2]]
+     #image_equalized = cv2.equalizeHist(image)
+-    detections = detector.detect(image)
++
++    def detect(image):
++        if image.shape[0]<1000:
++            # ir. I use an upscaled image for the detections
++            im_upscaled = cv2.resize(image,
++                                     (image.shape[-1]*2, image.shape[-2]*2))
++            detections = detector_ir.detect(im_upscaled)
++
++            # downscaling by a factor of 2. Image CORNERS match
++            #   ( -0.5,  -0.5) -> (     -0.5,    -0.5)
++            #   (W-0.5, H-0.5) -> (W/2 - 0.5, H/2-0.5)
++            def downscale_center(d):
++                d['center'] = (d['center'] + 0.5)/2. - 0.5
++                return d
++            return [ downscale_center(d) for d in detections]
++        else:
++            return detector.detect(image)
++
++    detections = detect(image)
+ 
+     detections = [d for d in detections if d['id'] == args.apriltag_ID]
+     if len(detections) != 1:
+@@ -1006,6 +1044,8 @@ args = parse_args()
+ 
+ detector = apriltag.apriltag(args.apriltag_family,
+                              decimate = args.apriltag_decimate)
++detector_ir = apriltag.apriltag(args.apriltag_family,
++                              decimate = 1)
+ Ncameras = len(args.models)
+ 
+ models = [ mrcal.cameramodel(f) for f in args.models ]
+#+end_src
+
+Furthermore, we forgot to take still apriltag images, so I'm getting the tag,
+camera geometry from the first few rotating images. This is OK if they're
+syncronized only. Any bias that exists (such as a constant time sync offset of
+the IR) would be smoothed out by this operation.
+
+** Extrinsics, tag locus
+I give my tool the stills, and ask it to compute the camera extrinsics, and the
+pose in space of the circle traced by the tag.
+
+#+begin_example
+ipython3 --pdb -- ~/jpl/hr20km-lite/test-stability.py --apriltag-decimate 2 --recompute-extrinsics one-tag --tag-locus-write-to locus.pickle --source files --fps 1 ../{EO,EO,IR}-pinhole.cameramodel stills-really-normalized-8-19/frame\*-cam{330068,330075,122}.jpg
+
+zmv -W /tmp/'camera-[01].cameramodel' 'EO-with-extrinsics-from-stills-[01].cameramodel'
+
+mv /tmp/'camera-2.cameramodel' 'IR-with-extrinsics-from-stills.cameramodel'
+#+end_example
+
+I guess it works. Geometry looks OK (=mrcal-show-geometry *.cameramodel=). Let
+me feed this same data (extrinsics, tag locus) to the sync-detector. It should
+show good sync here: it's the reference data after all.
+
+Yes. The sync here is good: th_range is always low. It is an angular difference
+in degrees.
+
+#+begin_example
+$ ipython3 --pdb -- ~/jpl/hr20km-lite/test-stability.py --apriltag-decimate 2 --tag-locus-read-from locus.pickle --source files --fps 1 EO-with-extrinsics-from-stills-[01].cameramodel IR-with-extrinsics-from-stills.cameramodel stills-really-normalized-8-19/frame\*-cam{330068,330075,122}.jpg
+
+# iframe icam time_reported     time_system           tearing               th          Nimages_dropped Nimages_notag       th_range      time_reported_range
+ 0       0     0.0           0                  14.293976823735933   48.23163911707659  -               -             -                   -                  
+ 0       1     0.0           0                  12.377359307925904   48.36372889092246  -               -             -                   -                  
+ 0       2     0.0           0                  20.52266277801202    48.1098876992465   -               -             -                   -                  
+ 0       -    -             -                   -                  -                    0               0             0.25384119167596    0.0                
+ 1       0     1.0           1.0645146369934082 14.354904431935449  -38.04476790949067  -               -             -                   -                  
+ 1       1     1.0           1.0645146369934082 12.961119743293787  -37.89099007286348  -               -             -                   -                  
+ 1       2     1.0           1.0645146369934082 28.105409844014016  -37.91153846950443  -               -             -                   -                  
+ 1       -    -             -                   -                  -                    0               0             0.15377783662719224 0.0                
+ 2       0     2.0           2.1013801097869873 15.08385415767469  -156.84340447935745  -               -             -                   -                  
+ 2       1     2.0           2.1013801097869873 12.828374312437253 -156.83735532889105  -               -             -                   -                  
+ 2       2     2.0           2.1013801097869873 29.27125296259113  -156.6145427631625   -               -             -                   -                  
+ 2       -    -             -                   -                  -                    0               0             0.228861716194956   0.0                
+ 3       0     3.0           3.14876651763916   14.568158771787187   94.67706854189508  -               -             -                   -                  
+ 3       1     3.0           3.14876651763916   13.408588082829601   95.01163569339933  -               -             -                   -                  
+ 3       2     3.0           3.14876651763916   29.22889195641874    94.68982704783215  -               -             -                   -                  
+ 3       -    -             -                   -                  -                    0               0             0.33456715150424543 0.0                
+ 4       0     4.0           4.174312591552734  14.747497139345374  -11.785357691621261 -               -             -                   -                  
+ 4       1     4.0           4.174312591552734  13.071983698448372  -11.736717140322504 -               -             -                   -                  
+ 4       2     4.0           4.174312591552734  29.656997487945404  -11.705170605890343 -               -             -                   -                  
+ 4       -    -             -                   -                  -                    0               0             0.08018708573091793 0.0                
+ 5       0     5.0           5.2352564334869385 14.663098080300085 -117.64000940853585  -               -             -                   -                  
+ 5       1     5.0           5.2352564334869385 12.893153161174345 -117.4886703577639   -               -             -                   -                  
+ 5       2     5.0           5.2352564334869385 29.23038872475014  -117.49317691147593  -               -             -                   -                  
+ 5       -    -             -                   -                  -                    0               0             0.1513390507719521  0.0                
+ 6       0     6.0           6.26944375038147   14.707234083096658  130.31641244381606  -               -             -                   -                  
+ 6       1     6.0           6.26944375038147   12.963199113259043  130.57320227728337  -               -             -                   -                  
+ 6       2     6.0           6.26944375038147   29.492689772213048  130.64518784304215  -               -             -                   -                  
+ 6       -    -             -                   -                  -                    0               0             0.3287753992260889  0.0                
+ 7       0     7.0           7.298232555389404  14.876089771005015   17.268476702954292 -               -             -                   -                  
+ 7       1     7.0           7.298232555389404  12.478630170715855   17.286863860835737 -               -             -                   -                  
+ 7       2     7.0           7.298232555389404  23.788422867016635   17.188053744513855 -               -             -                   -                  
+ 7       -    -             -                   -                  -                    0               0             0.09881011632188219 0.0                
+ 8       0     8.0           8.350585222244263  14.495176999609214  -67.47122990513832  -               -             -                   -                  
+ 8       1     8.0           8.350585222244263  12.820211094205899  -67.20316491524218  -               -             -                   -                  
+ 8       2     8.0           8.350585222244263  26.910819153269937  -67.2210706445972   -               -             -                   -                  
+ 8       -    -             -                   -                  -                    0               0             0.26806498989613203 0.0                
+ 9       0     9.0           9.41365385055542   14.720700507703429 -170.50455583035168  -               -             -                   -                  
+ 9       1     9.0           9.41365385055542   12.651743024678458 -170.5378327019208   -               -             -                   -                  
+ 9       2     9.0           9.41365385055542   26.47124029017152  -170.23804816817707  -               -             -                   -                  
+ 9       -    -             -                   -                  -                    0               0             0.2997845337437184  0.0                
+10       0    10.0          10.429806470870972  14.366879499825284   65.11469627255798  -               -             -                   -                  
+10       1    10.0          10.429806470870972  13.33699331277481    65.33712469345956  -               -             -                   -                  
+10       2    10.0          10.429806470870972  24.106145482013503   65.02271061752546  -               -             -                   -                  
+10       -    -             -                   -                  -                    0               0             0.31441407593409565 0.0                
+11       0    11.0          11.458028316497803  14.847637648797873  -15.119700464562921 -               -             -                   -                  
+11       1    11.0          11.458028316497803  13.06303079065115   -15.084828413328013 -               -             -                   -                  
+11       2    11.0          11.458028316497803  29.383270112429624  -15.039246289366178 -               -             -                   -                  
+11       -    -             -                   -                  -                    0               0             0.0804541751967438  0.0                
+#+end_example
+
+All frames found. Worst offset: 0.3 degrees. That sounds good. Moving on.
+
+** Sync test
+Data is split into two, with different exposure times on the IR
+
+*** test2
+
+#+begin_example
+ipython3 --pdb -- ~/jpl/hr20km-lite/test-stability.py --apriltag-decimate 2 --tag-locus-read-from locus.pickle --source files --fps 1 EO-with-extrinsics-from-stills-[01].cameramodel IR-with-extrinsics-from-stills.cameramodel stills-really-normalized-8-19/frame\*-cam{330068,330075,122}.jpg
+#+end_example
+
+Results in [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-01--eo-eo-ir-calibration/sync2.vnl][=sync2.vnl=]]. We expect sync issues around the duplicates identified
+above:
+
+#+begin_example
+dima@fatty:/home/cassad/sync-test-20210401/test2$ ls -l normalized | egrep '75_947|75_948|75_829|75_830'
+
+lrwxrwxrwx 1 dima dima 46 Apr  1 21:23 frame223-cam330075.jpg -> ../images/20210401_142329_281_SN330075_829.jpg
+lrwxrwxrwx 1 dima dima 46 Apr  1 21:23 frame224-cam330075.jpg -> ../images/20210401_142329_781_SN330075_830.jpg
+lrwxrwxrwx 1 dima dima 46 Apr  1 21:23 frame341-cam330075.jpg -> ../images/20210401_142428_281_SN330075_947.jpg
+lrwxrwxrwx 1 dima dima 46 Apr  1 21:23 frame342-cam330075.jpg -> ../images/20210401_142428_781_SN330075_948.jpg
+#+end_example
+
+I.e. frames 223,224,341,342. Let's look at the few worst-synced frames:
+
+#+begin_example
+dima@fatty:/home/cassad/sync-test-20210401/test2$ < sync2.vnl vnl-filter --has th_range | vnl-sort -grk th_range | head | vnl-align
+
+# iframe icam time_reported time_system tearing th Nimages_dropped Nimages_notag        th_range       time_reported_range
+224      -    -             -           -       -  0               0             124.43056335200077    0.0                
+342      -    -             -           -       -  0               0             110.12393235730269    0.0                
+171      -    -             -           -       -  0               0               0.44609972184272806 0.0                
+399      -    -             -           -       -  0               0               0.4276221823898254  0.0                
+304      -    -             -           -       -  0               0               0.42196833518369203 0.0                
+ 87      -    -             -           -       -  0               0               0.4165327101263756  0.0                
+350      -    -             -           -       -  0               0               0.41595203740929776 0.0                
+138      -    -             -           -       -  0               0               0.41320152646220265 0.0                
+ 51      -    -             -           -       -  0               0               0.4036888987819367  0.0                
+#+end_example
+
+We indeed see huge sync errors at the duplicated frames. So clearly frames 223,
+341 are "right". And frames 224, 342 are reporting an incorrect image.
+
+What does it look like if we ignore these two outliers?
+
+#+begin_src sh
+vnl-filter --has th_range -p err='th_range/(8*360)*1000' 'th_range < 100' | feedgnuplot --histo 0 --binwidth 0.01 --xlabel 'Sync error (ms)' --ylabel Frequency --title '2021-04-01 sync test 2. Assuming 8 rotations/sec. Geometry solved off moving tag' --hardcopy /tmp/2021-04-01--eo-eo-ir-calibration-sync2-histogram.svg
+#+end_src
+
+[[2021-04-01--eo-eo-ir-calibration-sync2-histogram.svg]]
+
+That's good.
+
+*** test1
+Let's do this again with the "test1" dataset. It should be similar, but with a
+different exposure time in the IR images. We didn't move anything between the
+two runs, so I reuse the geometry from test2:
+
+#+begin_example
+ipython3 --pdb -- ~/jpl/hr20km-lite/test-stability.py --apriltag-decimate 2 --tag-locus-read-from ../test2/locus.pickle --source files --fps 1 ../test2/EO-with-extrinsics-from-stills-[01].cameramodel ../test2/IR-with-extrinsics-from-stills.cameramodel normalized/frame\*-cam{330068,330075,122}.jpg
+#+end_example
+
+Results in [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-01--eo-eo-ir-calibration/sync1.vnl][=sync1.vnl=]]. We saw no duplicates, but the exposure time was longer.
+So the baseline offset should be larger. And any outliers would indicate a
+different problem
+
+#+begin_src sh
+vnl-filter --has th_range -p err='th_range/(8*360)*1000' | feedgnuplot --histo 0 --binwidth 0.01 --xlabel 'Sync error (ms)' --ylabel Frequency --title '2021-04-01 sync test 1. Assuming 8 rotations/sec. Geometry solved off moving tag' --hardcopy /tmp/2021-04-01--eo-eo-ir-calibration-sync1-histogram.svg
+#+end_src
+
+[[2021-04-01--eo-eo-ir-calibration-sync2-histogram.svg]]
+
+Indeed. No new issues. Great!
+
+** Tearing
+I looked at the =tearing= field. Don't see issues
+
+** Dropped frames
+
+#+begin_example
+vnl-filter -p iframe 'Nimages_dropped>0' --skipcomments
+#+end_example
+
+test1 shows lots of drops at the beginning and at the end. Maybe those images
+weren't being captured /yet/.
+
+test 2 shows drops in the middle:
+
+#+begin_example
+$ < sync2.vnl vnl-filter -p iframe 'Nimages_dropped>0' --skipcomments
+
+# iframe
+0
+1
+2
+3
+4
+5
+6
+7
+46
+126
+139
+292
+314
+406
+407
+408
+409
+410
+411
+#+end_example
+
+411 is the last frame. So the drops in frames 46, 126, 139, 292 and 314 are
+bugs: everything was definitely turned on and running. I looked just now: in
+each case the IR image was dropped.
+
+* Calibration
+I massaged the data and checked for duplicates as above: there are none.
+
+The solves don't converge, however. At all. I'm getting residuals that
+/strongly/ suggest unsyncronized frames all over the place. This works well at
+certain points in the dance, and very badly at other points. I'm looking into
+it.
