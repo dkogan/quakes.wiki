@@ -572,7 +572,51 @@ each case the IR image was dropped.
 * Calibration
 I massaged the data and checked for duplicates as above: there are none.
 
-The solves don't converge, however. At all. I'm getting residuals that
-/strongly/ suggest unsyncronized frames all over the place. This works well at
-certain points in the dance, and very badly at other points. I'm looking into
-it.
+The solves were not converging, with residuals that /strongly/ suggested
+unsyncronized frames. I tracked this down to two issues in the calibration
+stack:
+
+1. The focal length of the EO cameras is ~ 15000 pixels, and the focal length of
+   the IR camera is ~ 1000 pixel. This 15x difference was causing seeding issues
+   in a small number of frames. The chessboard pose would be incorrectly
+   initialized, and would never recover. The current workaround is to use a
+   subset of frames to get a reasonable solution, and then to use that
+   reasonable solution to seed another round that uses all the data. This avoids
+   using a single =--focal= value for seeding. A better solution is for
+   =--focal= to be able to accept a list of values. I did this:
+
+   #+begin_example
+$ mrcal-calibrate-cameras \
+  --corners-cache corners.vnl \
+  --focal 5000 --object-spacing 0.077 --object-width-n 10 \
+  --outdir . \
+  --lensmodel LENSMODEL_OPENCV4 \
+  --observed-pixel-uncertainty 1 \
+  --explore \
+  --skip-outlier-rejection \
+  'normalized/frame1[0-2][0-9]-cam330068.jpg' 'normalized/frame1[0-2][0-9]-cam330075.jpg' 'normalized/frame1[0-2][0-9]-cam122.jpg'
+
+  ##### got usable seed in . Now use apply it to all the frames
+
+
+$ mrcal-calibrate-cameras \
+  --corners-cache corners.vnl \
+  --seed 'camera-?.cameramodel' \
+  --object-spacing 0.077 --object-width-n 10 \
+  --outdir /tmp \
+  --lensmodel LENSMODEL_OPENCV4 \
+  --observed-pixel-uncertainty 1 \
+  --explore \
+  --skip-outlier-rejection \
+  'normalized/*-cam330068.jpg' 'normalized/*-cam330075.jpg' 'normalized/*-cam122.jpg'
+   #+end_example
+
+2. Some of the chessboard images tickled a problem in mrgingham that produced
+   inconsistent ordering in the reported chessboard corners. Fixed [[https://github.com/dkogan/mrgingham/commit/cc2f5d95e9eacf6150292864faf682a05eabb145][here]].
+
+With these two issues resolved, I can compute a 3-way calibration that looks
+reasonable:
+
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-01--eo-eo-ir-calibration/camera-330068.cameramodel][=camera-330068.cameramodel=]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-01--eo-eo-ir-calibration/camera-330075.cameramodel][=camera-330075.cameramodel=]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-01--eo-eo-ir-calibration/camera-122.cameramodel][=camera-122.cameramodel=]]
