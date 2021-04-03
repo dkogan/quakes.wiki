@@ -522,7 +522,7 @@ different problem
 vnl-filter --has th_range -p err='th_range/(8*360)*1000' | feedgnuplot --histo 0 --binwidth 0.01 --xlabel 'Sync error (ms)' --ylabel Frequency --title '2021-04-01 sync test 1. Assuming 8 rotations/sec. Geometry solved off moving tag' --hardcopy /tmp/2021-04-01--eo-eo-ir-calibration-sync1-histogram.svg
 #+end_src
 
-[[2021-04-01--eo-eo-ir-calibration-sync2-histogram.svg]]
+[[2021-04-01--eo-eo-ir-calibration-sync1-histogram.svg]]
 
 Indeed. No new issues. Great!
 
