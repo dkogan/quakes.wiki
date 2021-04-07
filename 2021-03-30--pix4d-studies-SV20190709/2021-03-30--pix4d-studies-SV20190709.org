@@ -51,14 +51,36 @@ def parse_args():
 
                         help='''If given, reprocess an existing project instead of creating a new one''')
 
+    parser.add_argument('--workdir',
+                        default='/tmp',
+                        help=r'''The work directory. "/tmp" by default''')
+
+    parser.add_argument('--images',
+                        required=True,
+                        help=r''',-separated list of directories to images''')
+
     parser.add_argument('--gcp',
                         action = 'store_true',
                         help='''If given, solve with ground control points''')
 
+    parser.add_argument('--only',
+                        help=r'''If given, don't solve the full problem. ONLY compute the requested stage(s).
+Takes a comma-separated list of strings in ('calib','dense','ortho')''')
+
     parser.add_argument('project',
                         help='''Project name''')
 
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    if args.only is not None:
+        choices=set(('calib','dense','ortho'))
+        args.only = args.only.split(',')
+        if not all( o in choices for o in args.only ):
+            raise Exception(f"--only should be a ,-separated list; each element must be in {choices}")
+
+
+    args.images = args.images.split(',')
+    return args
 
 
 # Defines the local cartesian coordinate system. Before use, MUST be filled-in
@@ -144,18 +166,16 @@ if __name__ == "__main__":
 
     args = parse_args()
 
-    login             = 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
-    password          = 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
-    image_directories = ( "/home/dima/jpl/uavsar/SV20190709/Flight-N",
-                          "/home/dima/jpl/uavsar/SV20190709/Flight-S",)
-    gcp_vnl           = "SV20190709C.vnl"
+    login             = 'geodesy1@jpl.nasa.gov'
+    password          = '70a8bee1'
+    image_directories = args.images
+    gcp_vnl           = "/home1/08078/dkogan/SV20190709/SV20190709C.vnl"
     proj_context__init( (35.645544,-117.478877),
                         recenter = False)
 
     pix4dengine.login_seat(login, password)
 
-    workdir = "."
-    print(f"workdir= {workdir}")
+    workdir = args.workdir
     if args.reprocess:
         project = pix4dengine.open_project(args.project, workdir)
     else:
@@ -163,50 +183,68 @@ if __name__ == "__main__":
                                              image_dirs = image_directories,
                                              work_dir   = workdir)
 
-    if args.gcp:
+        if args.gcp:
 
-        # shape (N,3) where each row is (northing,easting,altitude)
-        gcps_id_n_e_a = np.loadtxt(gcp_vnl)
-        gcps_id_lat_lon_a = \
-            nps.glue( gcps_id_n_e_a[...,(0,)],
-                      latlon_from_ne(gcps_id_n_e_a[...,1:3]),
-                      gcps_id_n_e_a[...,(3,)],
-                      axis=-1 )
-        project.add_3d_gcps([pix4dengine.utils.gcp.GCP3D(id    = int(id),
-                                                         label = str(id),
-                                                         lat   = lat,
-                                                         lon   = lon,
-                                                         alt   = alt) \
-                             for id,lat,lon,alt in gcps_id_lat_lon_a])
+            # shape (N,3) where each row is (northing,easting,altitude)
+            gcps_id_n_e_a = np.loadtxt(gcp_vnl)
+            gcps_id_lat_lon_a = \
+                nps.glue( gcps_id_n_e_a[...,(0,)],
+                          latlon_from_ne(gcps_id_n_e_a[...,1:3]),
+                          gcps_id_n_e_a[...,(3,)],
+                          axis=-1 )
+            project.add_3d_gcps([pix4dengine.utils.gcp.GCP3D(id    = int(id),
+                                                             label = str(id),
+                                                             lat   = lat,
+                                                             lon   = lon,
+                                                             alt   = alt) \
+                                 for id,lat,lon,alt in gcps_id_lat_lon_a])
 
-    pipeline = pix4dengine.pipeline.Pipeline()
 
-    pipeline.run(project)
+    if not args.only:
+        pipeline = pix4dengine.pipeline.Pipeline()
+        pipeline.run(project)
 
-    quality_report = pix4dengine.exports.get_report(project)
+        quality_report = pix4dengine.exports.get_report(project)
+        print(quality_report.calibration_quality_status())
+    else:
 
-    print(quality_report.calibration_quality_status())
+        from pix4dengine.algo import calib, dense, ortho
 
+        for algo in args.only:
+            if   algo == 'calib': algorithm = calib.make_algo()
+            elif algo == 'dense': algorithm = dense.make_algo()
+            elif algo == 'ortho': algorithm = ortho.make_algo()
+            else: raise
+
+            algorithm(project)
+            print(f"done with algorithm '{args.only}'")
 #+end_src
 
 Some of the problem is hard-coded. The user can ask for GCPs with =--gcp=, which
 I then add via =project.add_3d_gcps()=. I haven't looked to see what this
 actually does.
 
-I did 6 runs:
+I did these runs:
 
-- lonestar yes GCP, no GPU
-- lonestar no GCP, no GPU
+- lonestar no GCP, no GPU writing to a ramdisk in =/tmp=
+- lonestar no GCP, no GPU writing to =$HOME=
+- lonestar yes GCP, no GPU writing to =$HOME=, =OMP_NUM_THREADS=1=
 - fatty yes GCP, yes GPU
 - fatty yes GCP, no GPU
 - fatty no GCP, yes GPU
 - fatty no GCP, noGPU
 
+The lonestar runs in particular were done like this:
+
+#+begin_example
+dkogan@nid00014:~/SV20190709$ PROJ=lonestar-nogpu-nogcp-disk; time zsh -f ~dkogan/pix4d/run ~dkogan/SV20190709/pix4d.py --workdir $SCRATCH --images $HOME/SV20190709/Flight-N,$HOME/SV20190709/Flight-S $PROJ
+#+end_example
+
 All the results appear [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-30--pix4d-studies-SV20190709/][here]]. I parsed all the run logs to produce timing
 statistics:
 
 #+begin_src sh
-for f (fatty*/fatty*.log) {                                              
+for f (fatty*/fatty*.log) {
   ( echo "# what time(min)";
     <$f perl -nE 'if( ($w,$m,$s,$ms) = />>> *(.*?) *<<< done in (?:(\d+)m:)?(?:(\d+)s:)?(\d+)ms/) {
                       $w =~ s/ /-/g;
@@ -223,33 +261,34 @@ These appear in =timings.vnl= in each run subdirectory. For instance [[https://a
 Visualizing all the timings together:
 
 #+begin_example
-dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ vnl-join -j what --vnl-prefix lonestar-noGPU-noGCP-,lonestar-noGPU-yesGCP-,fatty-noGPU-noGCP-,fatty-noGPU-yesGCP-,fatty-yesGPU-noGCP-,fatty-yesGPU-yesGCP- {lonestar-nogpu-{no,}gcp,fatty-{no,}gpu-{no,}gcp}/timings.vnl | vnl-align
-#                      what                       lonestar-noGPU-noGCP-time(min) lonestar-noGPU-yesGCP-time(min) fatty-noGPU-noGCP-time(min) fatty-noGPU-yesGCP-time(min) fatty-yesGPU-noGCP-time(min) fatty-yesGPU-yesGCP-time(min)
-00-Computing-keypoints                             1.29                           1.29                           2.02                        2.04                         1.28                         1.41                         
-01-Computing-matches                               1.08                           1.08                           2.49                        2.49                         0.37                         0.37                         
-02-Computing-rematches                             0.44                           0.42                           1.00                        0.96                         0.15                         0.14                         
-03-Load-point-cloud                                0.01                           0.01                           0.01                        0.01                         0.01                         0.01                         
-04-Loading-ortho-images-[group1]                   0.06                           0.06                           0.06                        0.06                         0.06                         0.06                         
-05-Generate-Quality-Report-(orthomosaic)-[group1]  0.99                           0.95                           0.58                        0.58                         0.58                         0.58                         
-06-Checking-cameras                                0.02                           0.01                           0.02                        0.02                         0.03                         0.03                         
-07-Generating-tiles                                0.33                           0.30                           0.26                        0.25                         0.26                         0.25                         
-08-Processing-group-group1                         3.57                           3.53                           5.86                        5.85                         5.67                         5.67                         
-09-Dense-Processing                                3.59                           3.54                           5.88                        5.88                         5.70                         5.70                         
-10-Constrain-point-cloud                           0.01                           0.01                           0.01                        0.01                         0.01                         0.01                         
-11-Export-pointcloud                               0.07                           0.07                           0.03                        0.03                         0.03                         0.03                         
-12-Poisson-Surface-Reconstruction                  3.03                           3.48                           2.81                        2.87                         2.46                         2.64                         
-13-Generating-mesh-geometry                        3.18                           3.64                           2.95                        3.01                         2.60                         2.78                         
-14-Generate-untextured-mesh                        4.58                           5.06                           4.11                        4.15                         3.75                         3.94                         
-15-Generating-texture-atlas-tiles                  0.94                           0.98                           0.84                        0.86                         0.83                         0.83                         
-16-Exporting-3D-mesh                               0.12                           0.11                           0.09                        0.09                         0.10                         0.09                         
-17-Load-point-cloud                                1.30                           1.44                           1.47                        1.28                         1.23                         1.29                         
-18-Generate-DSM                                   29.74                          29.77                           3.19                        3.16                         3.18                         3.18                         
-19-Merge-DSM-tiles                                 0.74                           0.68                           0.48                        0.49                         0.48                         0.49                         
-20-Preparing-color-balancing-[group1]              0.41                           0.41                           0.33                        0.33                         0.32                         0.32                         
-21-Color-balancing-[group1]                        0.06                           0.06                           0.11                        0.10                         0.09                         0.08                         
-22-Loading-ortho-images-[group1]                   0.31                           0.31                           0.53                        0.53                         0.53                         0.53                         
-23-Generate-orthomosaic-[group1]                   5.96                           5.78                           6.13                        6.18                         6.18                         6.17                         
-24-Merge-orthomosaic-tiles-[group1]                0.67                           0.68                           0.46                        0.46                         0.46                         0.47                         
+dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ vnl-join -j what --vnl-prefix lonestar-noGPU-noGCP-ramdisk-,lonestar-noGPU-noGCP-disk-,lonestar-noGPU-yesGCP-disk-,fatty-noGPU-noGCP-,fatty-noGPU-yesGCP-,fatty-yesGPU-noGCP-,fatty-yesGPU-yesGCP- /tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709/{lonestar-nogpu-{nogcp-{ramdisk,disk},gcp},fatty-{no,}gpu-{no,}gcp}/timings.vnl | vnl-align > /tmp/timings.vnl
+
+#                      what                       lonestar-noGPU-noGCP-ramdisk-time(min) lonestar-noGPU-noGCP-disk-time(min) lonestar-noGPU-yesGCP-disk-time(min) fatty-noGPU-noGCP-time(min) fatty-noGPU-yesGCP-time(min) fatty-yesGPU-noGCP-time(min) fatty-yesGPU-yesGCP-time(min)
+00-Computing-keypoints                            1.29                                   1.29                                 1.29                                2.02                        2.04                         1.28                         1.41                         
+01-Computing-matches                              1.08                                   1.08                                 1.08                                2.49                        2.49                         0.37                         0.37                         
+02-Computing-rematches                            0.44                                   0.44                                 0.42                                1.00                        0.96                         0.15                         0.14                         
+03-Load-point-cloud                               0.01                                   0.01                                 0.01                                0.01                        0.01                         0.01                         0.01                         
+04-Loading-ortho-images-[group1]                  0.06                                   0.06                                 0.06                                0.06                        0.06                         0.06                         0.06                         
+05-Generate-Quality-Report-(orthomosaic)-[group1] 0.99                                   1.00                                 0.95                                0.58                        0.58                         0.58                         0.58                         
+06-Checking-cameras                               0.02                                   0.02                                 0.01                                0.02                        0.02                         0.03                         0.03                         
+07-Generating-tiles                               0.23                                   0.32                                 0.30                                0.26                        0.25                         0.26                         0.25                         
+08-Processing-group-group1                        3.41                                   3.53                                 3.53                                5.86                        5.85                         5.67                         5.67                         
+09-Dense-Processing                               3.43                                   3.56                                 3.54                                5.88                        5.88                         5.70                         5.70                         
+10-Constrain-point-cloud                          0.01                                   0.01                                 0.01                                0.01                        0.01                         0.01                         0.01                         
+11-Export-pointcloud                              0.04                                   0.07                                 0.07                                0.03                        0.03                         0.03                         0.03                         
+12-Poisson-Surface-Reconstruction                 3.11                                   3.38                                 3.48                                2.81                        2.87                         2.46                         2.64                         
+13-Generating-mesh-geometry                       3.26                                   3.53                                 3.64                                2.95                        3.01                         2.60                         2.78                         
+14-Generate-untextured-mesh                       4.66                                   4.79                                 5.06                                4.11                        4.15                         3.75                         3.94                         
+15-Generating-texture-atlas-tiles                 0.94                                   0.96                                 0.98                                0.84                        0.86                         0.83                         0.83                         
+16-Exporting-3D-mesh                              0.11                                   0.12                                 0.11                                0.09                        0.09                         0.10                         0.09                         
+17-Load-point-cloud                               1.38                                   1.44                                 1.44                                1.47                        1.28                         1.23                         1.29                         
+18-Generate-DSM                                   1.66                                   1.81                                29.77                                3.19                        3.16                         3.18                         3.18                         
+19-Merge-DSM-tiles                                0.57                                   0.73                                 0.68                                0.48                        0.49                         0.48                         0.49                         
+20-Preparing-color-balancing-[group1]             0.41                                   0.42                                 0.41                                0.33                        0.33                         0.32                         0.32                         
+21-Color-balancing-[group1]                       0.06                                   0.07                                 0.06                                0.11                        0.10                         0.09                         0.08                         
+22-Loading-ortho-images-[group1]                  0.28                                   0.29                                 0.31                                0.53                        0.53                         0.53                         0.53                         
+23-Generate-orthomosaic-[group1]                  5.95                                   5.76                                 5.78                                6.13                        6.18                         6.18                         6.17                         
+24-Merge-orthomosaic-tiles-[group1]               0.54                                   0.71                                 0.68                                0.46                        0.46                         0.46                         0.47                         
 #+end_example
 
 Note that all the timings in the =[group1]= fields are already included in other
@@ -257,26 +296,178 @@ lines. To get the total runtimes I throw out the =[group1]= and sum:
 
 #+begin_example
 dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ for f ({lonestar-*,fatty-{no,}gpu-{no,}gcp}/timings.vnl) { echo -n "$f "; <$f fgrep -v '[group1]' | grep -v '#' | datamash -W sum 2 } | column -t
-lonestar-nogpu-nogcp/timings.vnl  54.04
-lonestar-nogpu-gcp/timings.vnl    55.42
-fatty-nogpu-nogcp/timings.vnl     33.52
-fatty-nogpu-gcp/timings.vnl       33.45
-fatty-gpu-nogcp/timings.vnl       28.14
-fatty-gpu-gcp/timings.vnl         28.86
+
+lonestar-nogpu-gcp/timings.vnl            55.42
+lonestar-nogpu-nogcp-disk/timings.vnl     27.09
+lonestar-nogpu-nogcp-ramdisk/timings.vnl  25.65
+lonestar-nogpu-nogcp/timings.vnl          54.04
+fatty-nogpu-nogcp/timings.vnl             33.52
+fatty-nogpu-gcp/timings.vnl               33.45
+fatty-gpu-nogcp/timings.vnl               28.14
+fatty-gpu-gcp/timings.vnl                 28.86
 #+end_example
 
-Conclusions:
+* Conclusions
+** Supercomputer config needs to set OMP_NUM_THREADS
 
-- The supercomputer is significantly slower in some areas. /Especially/ in the
-  =18-Generate-DSM= step. I can imagine a number of reasons. We need to look into
-  it.
+For some reason the supercomputer default configuration has the environment
+=OMP_NUM_THREADS=1=, which dramatically slows down some parts of the processing,
+/especially/ in the =18-Generate-DSM= step. Comparing two runs where this is the
+only significant difference:
 
-- Adding/removing GCPs doesn't do much for performance
+#+begin_example
+dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'lonestar.*-disk' | vnl-align
+#                      what                       lonestar-noGPU-noGCP-disk-time(min) lonestar-noGPU-yesGCP-disk-time(min)
 
-- The GPU is clearly useful: we save ~ 5 minutes (15%). It's more significant in
-  some of the steps. Filtering the above data (stored in =timings.vnl=) to
-  report only the stages where the GPU showed at least a 10% runtime
-  improvement, which amounted to more than 0.1 minute of savings. Without GCPs:
+00-Computing-keypoints                            1.29                                 1.29                               
+01-Computing-matches                              1.08                                 1.08                               
+02-Computing-rematches                            0.44                                 0.42                               
+03-Load-point-cloud                               0.01                                 0.01                               
+04-Loading-ortho-images-[group1]                  0.06                                 0.06                               
+05-Generate-Quality-Report-(orthomosaic)-[group1] 1.00                                 0.95                               
+06-Checking-cameras                               0.02                                 0.01                               
+07-Generating-tiles                               0.32                                 0.30                               
+08-Processing-group-group1                        3.53                                 3.53                               
+09-Dense-Processing                               3.56                                 3.54                               
+10-Constrain-point-cloud                          0.01                                 0.01                               
+11-Export-pointcloud                              0.07                                 0.07                               
+12-Poisson-Surface-Reconstruction                 3.38                                 3.48                               
+13-Generating-mesh-geometry                       3.53                                 3.64                               
+14-Generate-untextured-mesh                       4.79                                 5.06                               
+15-Generating-texture-atlas-tiles                 0.96                                 0.98                               
+16-Exporting-3D-mesh                              0.12                                 0.11                               
+17-Load-point-cloud                               1.44                                 1.44                               
+18-Generate-DSM                                   1.81                                29.77                               
+19-Merge-DSM-tiles                                0.73                                 0.68                               
+20-Preparing-color-balancing-[group1]             0.42                                 0.41                               
+21-Color-balancing-[group1]                       0.07                                 0.06                               
+22-Loading-ortho-images-[group1]                  0.29                                 0.31                               
+23-Generate-orthomosaic-[group1]                  5.76                                 5.78                               
+24-Merge-orthomosaic-tiles-[group1]               0.71                                 0.68                               
+#+end_example
+
+The "yesGCP" run has GCPs (which don't make a huge difference; see below), but
+it also has the default setting for =OMP_NUM_THREADS= (just 1). The "noGCP" run
+has that variable unset, so the code tries to make an intelligent choice.
+Clearly "18-Generate-DSM" uses openmp, and is heavily impacted by the reduced
+core count
+
+** Supercomputer ramdisk helps
+
+Using the ramdisk in the supercomputer (=/tmp=) helps. Two runs that differ only
+in where we write the data:
+
+#+begin_example
+dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'lonestar.*-no.*-no' | vnl-align
+
+#                      what                       lonestar-noGPU-noGCP-ramdisk-time(min) lonestar-noGPU-noGCP-disk-time(min)
+00-Computing-keypoints                            1.29                                   1.29                               
+01-Computing-matches                              1.08                                   1.08                               
+02-Computing-rematches                            0.44                                   0.44                               
+03-Load-point-cloud                               0.01                                   0.01                               
+04-Loading-ortho-images-[group1]                  0.06                                   0.06                               
+05-Generate-Quality-Report-(orthomosaic)-[group1] 0.99                                   1.00                               
+06-Checking-cameras                               0.02                                   0.02                               
+07-Generating-tiles                               0.23                                   0.32                               
+08-Processing-group-group1                        3.41                                   3.53                               
+09-Dense-Processing                               3.43                                   3.56                               
+10-Constrain-point-cloud                          0.01                                   0.01                               
+11-Export-pointcloud                              0.04                                   0.07                               
+12-Poisson-Surface-Reconstruction                 3.11                                   3.38                               
+13-Generating-mesh-geometry                       3.26                                   3.53                               
+14-Generate-untextured-mesh                       4.66                                   4.79                               
+15-Generating-texture-atlas-tiles                 0.94                                   0.96                               
+16-Exporting-3D-mesh                              0.11                                   0.12                               
+17-Load-point-cloud                               1.38                                   1.44                               
+18-Generate-DSM                                   1.66                                   1.81                               
+19-Merge-DSM-tiles                                0.57                                   0.73                               
+20-Preparing-color-balancing-[group1]             0.41                                   0.42                               
+21-Color-balancing-[group1]                       0.06                                   0.07                               
+22-Loading-ortho-images-[group1]                  0.28                                   0.29                               
+23-Generate-orthomosaic-[group1]                  5.95                                   5.76                               
+24-Merge-orthomosaic-tiles-[group1]               0.54                                   0.71                               
+#+end_example
+
+There isn't one step that dominates the difference. Instead many steps show a
+moderate speedup with the ramdisk. This test is mostly a sanity check, since
+using a ramdisk will not be possible for our large runs. We see that a physical
+disk is reasonably fast, so we can move on
+
+** GCPs don't make a huge difference
+
+Adding/removing GCPs doesn't do much for performance. Two runs that differ only
+in this way:
+
+#+begin_example
+dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'fatty.*-noGPU' | vnl-align
+
+#                      what                       fatty-noGPU-noGCP-time(min) fatty-noGPU-yesGCP-time(min)
+00-Computing-keypoints                            2.02                        2.04                        
+01-Computing-matches                              2.49                        2.49                        
+02-Computing-rematches                            1.00                        0.96                        
+03-Load-point-cloud                               0.01                        0.01                        
+04-Loading-ortho-images-[group1]                  0.06                        0.06                        
+05-Generate-Quality-Report-(orthomosaic)-[group1] 0.58                        0.58                        
+06-Checking-cameras                               0.02                        0.02                        
+07-Generating-tiles                               0.26                        0.25                        
+08-Processing-group-group1                        5.86                        5.85                        
+09-Dense-Processing                               5.88                        5.88                        
+10-Constrain-point-cloud                          0.01                        0.01                        
+11-Export-pointcloud                              0.03                        0.03                        
+12-Poisson-Surface-Reconstruction                 2.81                        2.87                        
+13-Generating-mesh-geometry                       2.95                        3.01                        
+14-Generate-untextured-mesh                       4.11                        4.15                        
+15-Generating-texture-atlas-tiles                 0.84                        0.86                        
+16-Exporting-3D-mesh                              0.09                        0.09                        
+17-Load-point-cloud                               1.47                        1.28                        
+18-Generate-DSM                                   3.19                        3.16                        
+19-Merge-DSM-tiles                                0.48                        0.49                        
+20-Preparing-color-balancing-[group1]             0.33                        0.33                        
+21-Color-balancing-[group1]                       0.11                        0.10                        
+22-Loading-ortho-images-[group1]                  0.53                        0.53                        
+23-Generate-orthomosaic-[group1]                  6.13                        6.18                        
+24-Merge-orthomosaic-tiles-[group1]               0.46                        0.46                        
+#+end_example
+
+** A GPU is useful
+
+Two comparable runs:
+
+#+begin_example
+dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'fatty.*-noGCP' | vnl-align
+
+#                      what                       fatty-noGPU-noGCP-time(min) fatty-yesGPU-noGCP-time(min)
+00-Computing-keypoints                            2.02                        1.28                        
+01-Computing-matches                              2.49                        0.37                        
+02-Computing-rematches                            1.00                        0.15                        
+03-Load-point-cloud                               0.01                        0.01                        
+04-Loading-ortho-images-[group1]                  0.06                        0.06                        
+05-Generate-Quality-Report-(orthomosaic)-[group1] 0.58                        0.58                        
+06-Checking-cameras                               0.02                        0.03                        
+07-Generating-tiles                               0.26                        0.26                        
+08-Processing-group-group1                        5.86                        5.67                        
+09-Dense-Processing                               5.88                        5.70                        
+10-Constrain-point-cloud                          0.01                        0.01                        
+11-Export-pointcloud                              0.03                        0.03                        
+12-Poisson-Surface-Reconstruction                 2.81                        2.46                        
+13-Generating-mesh-geometry                       2.95                        2.60                        
+14-Generate-untextured-mesh                       4.11                        3.75                        
+15-Generating-texture-atlas-tiles                 0.84                        0.83                        
+16-Exporting-3D-mesh                              0.09                        0.10                        
+17-Load-point-cloud                               1.47                        1.23                        
+18-Generate-DSM                                   3.19                        3.18                        
+19-Merge-DSM-tiles                                0.48                        0.48                        
+20-Preparing-color-balancing-[group1]             0.33                        0.32                        
+21-Color-balancing-[group1]                       0.11                        0.09                        
+22-Loading-ortho-images-[group1]                  0.53                        0.53                        
+23-Generate-orthomosaic-[group1]                  6.13                        6.18                        
+24-Merge-orthomosaic-tiles-[group1]               0.46                        0.46                        
+#+end_example
+
+The GPU is clearly useful: we save ~ 5 minutes (15%). It's more significant in
+some of the steps. Filtering the above data (stored in =timings.vnl=) to
+report only the stages where the GPU showed at least a 10% runtime
+improvement, which amounted to more than 0.1 minute of savings. Without GCPs:
 
 #+begin_example
 dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'t=fatty-noGPU-noGCP-time(min),tgpu=fatty-yesGPU-noGCP-time(min)' | vnl-filter '(t-tgpu)/t>.1' 't-tgpu>0.1' | vnl-align
@@ -290,19 +481,8 @@ dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.
 17-Load-point-cloud               1.47 1.23
 #+end_example
 
-  With GCPs:
-
-#+begin_example
-dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'t=fatty-noGPU-yesGCP-time(min),tgpu=fatty-yesGPU-yesGCP-time(min)' | vnl-filter '(t-tgpu)/t>.1' 't-tgpu>0.1' | vnl-align
-
-#        what            t  tgpu
-00-Computing-keypoints 2.04 1.41
-01-Computing-matches   2.49 0.37
-02-Computing-rematches 0.96 0.14
-#+end_example
-
-  If we got a much beefier GPU that magically made all those steps go away
-  entirely (the best-possible, most optimistic case for what the supercomputer's
-  GPUs would give us), we'd lose ~ 12min of runtime: 36% instead of 15%. So it's
-  worth pursuing on the supercomputer, but it's not the highest priority.
+If we got a much beefier GPU that magically made all those steps go away
+entirely (the best-possible, most optimistic case for what the supercomputer's
+GPUs would give us), we'd lose ~ 12min of runtime: 36% instead of 15%. So it's
+worth pursuing on the supercomputer, but it's not the highest priority.
 
