@@ -89,7 +89,7 @@ I run this using the fancy =~dkogan/pix4d/run= script. Script development
 described in the "Discussion" section:
 
 #+begin_example
-dkogan@nid00013:~/pix4d$ $PIX4D/run $PIX4D/quickstart.py
+dkogan@nid00013:~/pix4d$ zsh -f $PIX4D/run $PIX4D/quickstart.py
 
 setNativeLocks failed: "Unknown error 524"
 Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
