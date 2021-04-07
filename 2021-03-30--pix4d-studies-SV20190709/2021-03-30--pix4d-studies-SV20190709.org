@@ -308,6 +308,61 @@ fatty-gpu-gcp/timings.vnl                 28.86
 #+end_example
 
 * Conclusions
+
+** The supercomputer is faster than fatty
+
+Mostly. Comparing the noGPU-noGPU case:
+
+#+begin_example
+dima@fatty:/tmp/uavsardata/2021-03-30--pix4d-studies-SV20190709$ < /tmp/timings.vnl vnl-filter -p what,'lonestar.*-noGCP-disk,fatty.*-noGPU.*noGCP' | vnl-align
+
+#                      what                       lonestar-noGPU-noGCP-disk-time(min) fatty-noGPU-noGCP-time(min)
+00-Computing-keypoints                            1.29                                2.02                       
+01-Computing-matches                              1.08                                2.49                       
+02-Computing-rematches                            0.44                                1.00                       
+03-Load-point-cloud                               0.01                                0.01                       
+04-Loading-ortho-images-[group1]                  0.06                                0.06                       
+05-Generate-Quality-Report-(orthomosaic)-[group1] 1.00                                0.58                       
+06-Checking-cameras                               0.02                                0.02                       
+07-Generating-tiles                               0.32                                0.26                       
+08-Processing-group-group1                        3.53                                5.86                       
+09-Dense-Processing                               3.56                                5.88                       
+10-Constrain-point-cloud                          0.01                                0.01                       
+11-Export-pointcloud                              0.07                                0.03                       
+12-Poisson-Surface-Reconstruction                 3.38                                2.81                       
+13-Generating-mesh-geometry                       3.53                                2.95                       
+14-Generate-untextured-mesh                       4.79                                4.11                       
+15-Generating-texture-atlas-tiles                 0.96                                0.84                       
+16-Exporting-3D-mesh                              0.12                                0.09                       
+17-Load-point-cloud                               1.44                                1.47                       
+18-Generate-DSM                                   1.81                                3.19                       
+19-Merge-DSM-tiles                                0.73                                0.48                       
+20-Preparing-color-balancing-[group1]             0.42                                0.33                       
+21-Color-balancing-[group1]                       0.07                                0.11                       
+22-Loading-ortho-images-[group1]                  0.29                                0.53                       
+23-Generate-orthomosaic-[group1]                  5.76                                6.13                       
+24-Merge-orthomosaic-tiles-[group1]               0.71                                0.46                       
+#+end_example
+
+Step 18 was a huge anomaly, but I fixed that. Some steps still show the wrong
+trend, but they're less significant. I should rerun the problem to see how
+consistent those are. And if they're consistent, we need to debug. The anomalous
+steps:
+
+#+begin_example
+#                      what                       lonestar-noGPU-noGCP-disk-time(min) fatty-noGPU-noGCP-time(min)
+05-Generate-Quality-Report-(orthomosaic)-[group1] 1.00                                0.58                       
+06-Checking-cameras                               0.02                                0.02                       
+07-Generating-tiles                               0.32                                0.26                       
+12-Poisson-Surface-Reconstruction                 3.38                                2.81                       
+13-Generating-mesh-geometry                       3.53                                2.95                       
+14-Generate-untextured-mesh                       4.79                                4.11                       
+15-Generating-texture-atlas-tiles                 0.96                                0.84                       
+19-Merge-DSM-tiles                                0.73                                0.48                       
+20-Preparing-color-balancing-[group1]             0.42                                0.33
+24-Merge-orthomosaic-tiles-[group1]               0.71                                0.46                       
+#+end_example
+
 ** Supercomputer config needs to set OMP_NUM_THREADS
 
 For some reason the supercomputer default configuration has the environment
