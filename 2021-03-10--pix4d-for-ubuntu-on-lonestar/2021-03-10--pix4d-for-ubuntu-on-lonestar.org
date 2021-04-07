@@ -2,7 +2,7 @@
 
 We want to get software from an unfriendly vendor (prebuilt pix4d =.deb=
 packages targeted for Ubuntu/bionic) running on an unfriendly server (lonestar
-supercomputer runnin SuSE something; locked-down for good reason). This is a
+supercomputer running SuSE something; locked-down for good reason). This is a
 pain, but possible. Process described here.
 
 * Upstream
@@ -314,7 +314,7 @@ The resulting script that wraps up all the hackery lives in =~dkogan/pix4d/run=:
 #+begin_src sh
 #!/bin/zsh
 
-export H=$HOME
+export H=~dkogan
 export C=$H/bionic-amd64
 export PIX4D=$H/pix4d
 export PYTHONPATH=$PIX4D/usr/local/lib/python3.6/dist-packages
@@ -334,6 +334,10 @@ export LOADER=$C/lib/x86_64-linux-gnu/ld-2.27.so
 export LIBC=$C/lib/x86_64-linux-gnu/libc-2.27.so
 
 export LD_PRELOAD=$LIBC:$ALTERNATIVES
+
+# Lonestar was hardcoding this, which was dramatically slowing down pix4d. The
+# biggest effect was the "Generate DSM" step, which ended up 10x slower
+unset OMP_NUM_THREADS
 
 $C/usr/bin/python3.6 $*
 #+end_src
