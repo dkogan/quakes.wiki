@@ -28,3 +28,6 @@ images]]. /This/ is what we should be using.
 * Pix4D run evaluation
 We processed the same dataset using Pix4D on different machines, and analyzed
 the runtime. [[2021-03-30--pix4d-studies-SV20190709][Results]].
+
+Sometimes we would see a Pix4D run diverge (find a solution that clearly isn't
+right). I [[2021-04-15--pix4d-convergence-bisection][chased down the cause]]

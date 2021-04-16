@@ -1,0 +1,326 @@
+* Overview
+Rob Zinke sent me (Dima) a Pix4D project file from one of his runs on the
+desktop build of the tool. In this email:
+
+#+begin_example
+From: Zinke, Robert W (US 329A-Affiliate) <robert.zinke@jpl.nasa.gov>
+To: Kogan, Dima (US 347J) <dmitriy.kogan@jpl.nasa.gov>
+Subject: PIx4D run with GCPs
+Date: Mon 12 Apr 2021 09:40:10 AM PDT
+Attachments: [1]SV10.p4d(110.7K)
+#+end_example
+
+The attachment is [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-30--pix4d-studies-SV20190709/RZ_20210331/][here]].
+
+He used the Pix4D interface to annotate the GCP locations in his images, which
+would be an extra chunk of data that my headless runs were missing. The goal was
+to make sure we were able to ingest the desktop-generated projects, and to
+recompute them using the pix4d-engine-only (on the supercomputer, for instance).
+
+This uncovered a number of issues, and Rob can talk about most of them. In
+particular, it's not clear if this project worked for him on the desktop, since
+he's not able to re-run it himself due to various issues.
+
+This writeup is about one issue: the tool runs, but [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-15--pix4d-bisection/2021-04-15--bad-wasgood-patched8/1_initial/report/html/][the results clearly are
+bogus]].
+
+* Reprocessing the project
+Pix4D stores their projects in two places:
+
+- =PROJECT.p4d=: a file that contains the problem definition. This is an input
+  /and/ an output: solving a problem writes some results back into this file.
+  This is annoying. Before running a copy the definition into
+  =PROJECT.p4d.before= so that I can have the original input to be able to
+  reproduce any given run
+
+- =PROJECT/=: a directory containing output
+
+The biggest modification I needed to make to [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-03-30--pix4d-studies-SV20190709/RZ_20210331/SV10.p4d][Rob's =SV10.p4d=]] is to change the
+paths of all the images to their location on my disk. Once this is done, we can
+try to solve the problem, but the tool barfs:
+
+#+begin_example
+Traceback (most recent call last):
+  File "pix4d.py", line 178, in <module>
+    pipeline.run(project)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/pipeline/_pipeline.py", line 179, in run
+    super().run(project=_project)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/task/__init__.py", line 154, in run
+    task.run(project)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/task/__init__.py", line 52, in run
+    self._work(project)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/utils/processingarea.py", line 199, in set_default_proc_area
+    project.set_processing_area(get_proc_area_definition(project, buffer_width))
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/utils/processingarea.py", line 173, in get_proc_area_definition
+    horizontal_vertices = _get_proc_area_vertices_from_project(project, buffer_width)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/utils/processingarea.py", line 144, in _get_proc_area_vertices_from_project
+    horizontal_coordinates, _ = _parse_positions_file(_get_image_positions_file(project))
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/utils/processingarea.py", line 110, in _get_image_positions_file
+    positions_files = get_output(project, CameraCalibParam.CAMERA_POS)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/exports/_exports.py", line 293, in get_output
+    file_paths = exporter.get_available_from_option(export_option)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/exports/_exports.py", line 152, in get_available_from_option
+    return self._get_available_files(expected_files)
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/exports/_exports.py", line 263, in _get_available_files
+    return dict(zip(expected_files.keys(), file_lists))
+  File "/usr/local/lib/python3.6/dist-packages/pix4dengine/exports/_exports.py", line 257, in _my_glob
+    raise OutputFilesNotFound("No output file found for %s" % option)
+pix4dengine.exports._errors.OutputFilesNotFound: No output file found for CameraCalibParam.CAMERA_POS
+#+end_example
+
+The issue appears to be a setting in the =.p4d= file:
+
+#+begin_example
+<exportCameraParamsAATBBA>false</exportCameraParamsAATBBA>
+#+end_example
+
+This must be set to true. Their tool tries to use output that is only generated
+if this is true. They could detect this condition and tell the user. Or they
+could simply not have an option that can be set in a way that makes their tool
+fail mysteriously. That would be nice.
+
+For the record, I'm invoking the tool like this:
+
+#+begin_src sh
+dima@fatty:~/jpl/uavsar/SV20190709$ f=/tmp/bad.p4d; what=wasgood-patched8; droot=/var/www/pix4d-results; nroot=`date +"%Y-%m-%d"`--${f:t:r}; projname=${nroot}-${what}; dobionic -- zsh -c 'export DISPLAY=:0.0; export LD_LIBRARY_PATH=/home/dima/jpl/uavsar/GLlibs:$LD_LIBRARY_PATH;'"cp $f $droot/$projname.p4d.before; cp $f $droot/$projname.p4d; python3 pix4d.py --gcp SV20190709C.vnl --images xxx --workdir $droot --reprocess --only calib $projname"
+#+end_src
+
+The =pix4d.py= still isn't version-controlled (it's probably time to start doing that). Here's the version I'm using today:
+
+#+begin_src python
+#!/usr/bin/python3
+
+r'''Compute the world geometry from drone flight imagery'''
+
+
+import sys
+import argparse
+import re
+import os
+
+import pix4dengine.pipeline
+import pix4dengine.exports
+import pix4dengine.utils.gcp
+import numpy as np
+import numpysane as nps
+import pyproj
+
+
+def parse_args():
+    parser = \
+        argparse.ArgumentParser(description = __doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    parser.add_argument('--reprocess',
+                        action = 'store_true',
+
+                        help='''If given, reprocess an existing project instead of creating a new one''')
+
+    parser.add_argument('--workdir',
+                        default='/tmp',
+                        help=r'''The work directory. "/tmp" by default''')
+
+    parser.add_argument('--images',
+                        required=True,
+                        help=r''',-separated list of directories to images''')
+
+    parser.add_argument('--gcp',
+                        help='''The GCP .vnl file is given with this argument''')
+
+    parser.add_argument('--only',
+                        help=r'''If given, don't solve the full problem. ONLY compute the requested stage(s).
+Takes a comma-separated list of strings in ('calib','dense','ortho')''')
+
+    parser.add_argument('project',
+                        help='''Project name''')
+
+    args = parser.parse_args()
+
+    if args.only is not None:
+        choices=set(('calib','dense','ortho'))
+        args.only = args.only.split(',')
+        if not all( o in choices for o in args.only ):
+            raise Exception(f"--only should be a ,-separated list; each element must be in {choices}")
+
+
+    args.images = args.images.split(',')
+    return args
+
+
+# Defines the local cartesian coordinate system. Before use, MUST be filled-in
+# by proj_context__init()
+proj_context = None
+def proj_context__init(latlon,
+                       allow_reinit = False,
+                       recenter     = True):
+    r'''Initializes our locally-planar coordinate system at the given latlon
+
+Used by ne_from_latlon() and latlon_from_ne(). This function MUST be called
+before either of those
+
+    '''
+
+    global proj_context
+
+    if proj_context is not None:
+        if not allow_reinit:
+            raise Exception("Trying to initialize an already-initialized proj_context")
+
+    zone = 1 + int((latlon[1] + 180) // 6)
+    proj_context = dict(proj = \
+                        pyproj.Proj(proj           = 'utm',
+                                    zone           = zone,
+                                    ellps          = 'WGS84',
+                                    preserve_units = False # output in meters
+                                    ))
+
+    e,n = proj_context['proj'](latlon[1], latlon[0])
+    if recenter:
+        proj_context['ne0'] = np.array((n,e))
+    else:
+        proj_context['ne0'] = (0,0)
+
+
+def ne_from_latlon(latlon):
+    '''Compute translated UTM (northing,easting) from a lat,lon pair
+
+Reports (northing,easting) in meters in a common UTM coordinate system. The
+local coordinate system is defined by calling proj_context__init(), which MUST
+be done before calling this function
+
+    '''
+
+    global proj_context
+    if proj_context is None:
+        raise Exception("Need to initialize the context by calling proj_context__init() before computing coord transformations")
+
+    e,n = proj_context['proj'](latlon[..., 1], latlon[..., 0])
+    return nps.glue( nps.dummy(np.array(n),-1),
+                     nps.dummy(np.array(e),-1),
+                     axis=-1 ) - proj_context['ne0']
+
+
+def latlon_from_ne(ne):
+    '''Compute lat,lon from a translated UTM (northing,easting)
+
+Ingests a (northing,easting) in meters in a common UTM coordinate system. The
+local coordinate system is defined by calling proj_context__init(), which MUST
+be done before calling this function
+
+    '''
+
+    global proj_context
+    if proj_context is None:
+        raise Exception("Need to initialize the context by calling proj_context__init() before computing coord transformations")
+
+    lon,lat = proj_context['proj'](ne[..., 1] + proj_context['ne0'][1],
+                                   ne[..., 0] + proj_context['ne0'][0], inverse=True)
+
+    return nps.glue( nps.dummy(np.array(lat),-1),
+                     nps.dummy(np.array(lon),-1),
+                     axis=-1 )
+
+
+
+
+
+if __name__ == "__main__":
+
+    print(f"Number of GPUs available: {pix4dengine.number_of_cuda_gpus()}")
+
+    args = parse_args()
+
+    login             = 'geodesy1@jpl.nasa.gov'
+    password          = '70a8bee1'
+    image_directories = args.images
+    proj_context__init( (35.645544,-117.478877),
+                        recenter = False)
+
+    pix4dengine.login_seat(login, password)
+
+    workdir = args.workdir
+    if args.reprocess:
+        project = pix4dengine.open_project(args.project, workdir)
+    else:
+        project = pix4dengine.create_project(args.project,
+                                             image_dirs = image_directories,
+                                             work_dir   = workdir)
+
+        if args.gcp:
+
+            # shape (N,3) where each row is (northing,easting,altitude)
+            gcps_id_n_e_a = np.loadtxt(args.gcp)
+            gcps_id_lat_lon_a = \
+                nps.glue( gcps_id_n_e_a[...,(0,)],
+                          latlon_from_ne(gcps_id_n_e_a[...,1:3]),
+                          gcps_id_n_e_a[...,(3,)],
+                          axis=-1 )
+            project.add_3d_gcps([pix4dengine.utils.gcp.GCP3D(id    = int(id),
+                                                             label = str(id),
+                                                             lat   = lat,
+                                                             lon   = lon,
+                                                             alt   = alt) \
+                                 for id,lat,lon,alt in gcps_id_lat_lon_a])
+
+
+    if not args.only:
+        pipeline = pix4dengine.pipeline.Pipeline()
+        pipeline.run(project)
+
+    else:
+
+        from pix4dengine.algo import calib, dense, ortho
+
+        for algo in args.only:
+            if   algo == 'calib': algorithm = calib.make_algo()
+            elif algo == 'dense': algorithm = dense.make_algo()
+            elif algo == 'ortho': algorithm = ortho.make_algo()
+            else: raise
+
+            algorithm(project)
+            print(f"done with algorithm '{args.only}'")
+
+    quality_report = pix4dengine.exports.get_report(project)
+    print(f"calibration_quality_status:\n{quality_report.calibration_quality_status()}\n")
+    print(f"absolute_geolocation_rms:\n{quality_report.absolute_geolocation_rms()}\n")
+    print(f"camera_opt_rel_diff:\n{quality_report.camera_opt_rel_diff()}\n")
+#+end_src
+
+* The cause of the problem and the solution
+
+Rob sent out another project file that did work for him. I compared the two, and
+bisected the differences to find the answer: there were a few more GCPs defined
+in the "good" solve. This wasn't human error, the tool just got it wrong. I know
+/why/ this is happening, but they're accepting $ and not providing sources, so
+they need to solve this.
+
+All my bisection runs are [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-15--pix4d-bisection/][here]]. Runs 7 and 8 are stored
+
+Run 7 is good: The [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-15--pix4d-bisection/2021-04-15--bad-wasgood-patched7/1_initial/report/html/][report]] shows a reasonable solution.
+
+Run 8 is bad: The [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-15--pix4d-bisection/2021-04-15--bad-wasgood-patched8/1_initial/report/html/][report]] shows a broken solution.
+
+The only difference is that run 8 is missing a single observation of a
+single GCP:
+
+#+begin_src diff
+--- /var/www/pix4d-results/2021-04-15--bad-wasgood-patched7.p4d.before	2021-04-15 18:14:22.561680174 -0700
++++ /var/www/pix4d-results/2021-04-15--bad-wasgood-patched8.p4d.before	2021-04-15 18:22:36.081688507 -0700
+@@ -372,7 +372,6 @@
+                 <accuracyZ>1.1000000238</accuracyZ>
+                 <ori yaw="-34.322254" pitch="20.038895" roll="0.043878" perpCamera="true"/>
+                 <accuracyOri yaw="15" pitch="10" roll="10"/>
+-                <imageGCP x="284.0472259439" y="550.2074156111" id="1" scale="1.5773520093"/>
+             </image>
+             <image path="/home/dima/jpl/uavsar/SV20190709/Flight-N/P6260626.JPG" group="group1" enabled="true">
+                 <camera name="Anafi_4.0_5344x4016" id="0"/>
+#+end_src
+
+I'm assuming this won't get fixed, so we need to be able to automatically detect
+this failure. The best metric I have currently is the "absolute geolocation RMS
+error". This appears in the report in the last row in the "Absolute geolocation
+variance" section. It's available from Python:
+=pix4dengine.exports.get_report(project).absolute_geolocation_rms()=
+
+Run 7 (the good run) has effectively 0m in all 3 directions. While run 8 (the
+bad run) has (34, 35, 23)m.
