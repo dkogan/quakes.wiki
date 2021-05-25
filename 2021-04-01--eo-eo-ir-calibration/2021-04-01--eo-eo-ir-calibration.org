@@ -2,6 +2,8 @@
 Today (<2021-04-01 Thu>) Chris Assad and Dima did some optical glass tests, some
 more sync testing, camera refocusing and calibration.
 
+The calibration data lives here [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-04-01--eo-eo-ir-calibration/][here]].
+
 Previous sync test, calibraiton results live in the [[https://github.jpl.nasa.gov/cassad/QUAKES/issues/][bug tracker]] (issues #16 -
 #23).
 
