@@ -45,51 +45,13 @@ export PIX4D=$H/pix4d
 This is in my =~.zshenv=. =$C= is the Ubuntu install and =$PIX4D= is the root of
 the Pix4D packages.
 
-I have a small 10-image problem, and I use the quickstart script from [[https://developer.pix4d.com/server/1.4.2/release_notes.html][pix4d's
-release notes]] with the problem name, image path and the credentials filled in
+I have a small 10-image problem and a normal pix4d processing script in
+=$HOME/SV20190709/pix4d.py=.
 
-=~dkogan/pix4d/quickstart.py=:
-
-#+begin_src python
-#!/usr/bin/python3
-
-from pix4dengine import create_project, login_seat
-from pix4dengine.pipeline import Pipeline
-from pix4dengine.exports import get_report
-
-
-def run(proj_name, image_dirs):
-    # Create a project
-    project = create_project(proj_name, image_dirs=image_dirs)
-
-    # Calibrate the cameras in the project
-    pipeline = Pipeline(algos=["CALIB"])
-    pipeline.run(project)
-
-    # Access the calibration quality report
-    return get_report(project)
-
-
-def main(*credentials):
-    # Acquire the authorization to use Pix4Dengine from the Pix4D licensing system
-    login_seat(*credentials)
-
-    quality_report = run("test-10images-project", "/home1/08078/dkogan/pix4d/test-10images")
-
-    print(quality_report.calibration_quality_status())
-
-
-if __name__ == "__main__":
-    email = XXXXXXXXXXXXXXXX
-    licenseKey = XXXXXXXXXXXXXX
-    main(email, licenseKey)
-#+end_src
-
-I run this using the fancy =~dkogan/pix4d/run= script. Script development
-described in the "Discussion" section:
+I run this script using the fancy =~dkogan/pix4d/run= session setup wrapper:
 
 #+begin_example
-dkogan@nid00013:~/pix4d$ zsh -f $PIX4D/run $PIX4D/quickstart.py
+dkogan@nid00013:~/pix4d$ zsh -f $PIX4D/run SV20190709/pix4d.py --workdir /tmp --images /home1/08078/dkogan/SV20190709/Flight-N/ --only calib xxx
 
 setNativeLocks failed: "Unknown error 524"
 Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
@@ -105,8 +67,10 @@ matching            = success
 georeferencing      = warning
 #+end_example
 
-Works on the compute nodes only. I don't know about the "setNativeLocks" error.
-Resulting report looks good, I think:
+The development of the wrapper is described below in the "Discussion" section.
+Works on the compute nodes only (login nodes complain about not being able to
+spawn threads). The "setNativeLocks" error is investigated below (and I see it
+on Lonestar5 only; not Frontera). Resulting report looks good, I think:
 
 [[http://fatty.jpl.nasa.gov/test-10images-project/1_initial/report/html/]]
 
