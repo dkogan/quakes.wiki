@@ -51,7 +51,7 @@ I have a small 10-image problem and a normal pix4d processing script in
 I run this script using the fancy =~dkogan/pix4d/run= session setup wrapper:
 
 #+begin_example
-dkogan@nid00013:~/pix4d$ zsh -f $PIX4D/run SV20190709/pix4d.py --workdir /tmp --images /home1/08078/dkogan/SV20190709/Flight-N/ --only calib xxx
+dkogan@nid00013:~/pix4d$ zsh -f $PIX4D/run SV20190709/pix4d.py --workdir /tmp --images /home1/08078/dkogan/SV20190709/Flight-N/ xxx
 
 setNativeLocks failed: "Unknown error 524"
 Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
