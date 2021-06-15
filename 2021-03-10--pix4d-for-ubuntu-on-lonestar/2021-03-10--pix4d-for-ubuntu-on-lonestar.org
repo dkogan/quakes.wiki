@@ -342,6 +342,25 @@ unset OMP_NUM_THREADS
 $C/usr/bin/python3.6 $*
 #+end_src
 
+* Update on <2021-06-15 Tue>: frontera and SSL
+Lonestar5 died, and we need to move to Frontera. This is using CentOS something
+instead of SuSE something. Trying the same set of tools, I see a new problem: we
+can't connect to the license server because it uses SSL, and our distro doesn't
+have the right certs. I want it to look in the bionic paths for the certs, but
+there's no obvious way to do that. Instead, I package all the certs from bionic
+into a file on disk, and set an environment variable (in =$PIX4D/run=) to use
+it:
+
+#+begin_src sh
+ls -l $C/etc/ssl/certs/*.pem | sed 's/.*-> //g; s_^_/home1/08078/dkogan/bionic-amd64_g' | sort | uniq | xargs cat > $H/allssl.crt
+#+end_src
+
+And in =run= I have
+
+#+begin_src sh
+export SSL_CERT_FILE=$H/allssl.crt
+#+end_src
+
 * setNativeLocks failed: "Unknown error 524"
 
 What does this error mean? Looking around, it's in their build of Qt. I have
