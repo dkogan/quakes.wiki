@@ -1,0 +1,198 @@
+* Overview
+
+We just did a data collection flight, and we noticed that the capture system
+wasn't able to reliably write images to disk towards the end of the flight.
+Nobody has thought about the best ways to do this, so I just ran a few
+experiments to get a sense of what works and what doesn't.
+
+The code that produced these results lives [[https://github.jpl.nasa.gov/kogan/test-throughput][here]].
+
+* Summary
+
+Recommendations:
+
+- RAID several disks together
+- Use SSDs
+- JPEG compression in parallel
+
+I haven't actually tried these, but the experiments tell me that some/all of
+these is the way to go.
+
+* Details
+** Machine
+I'm using the MUSE box to test. This is a very fast machine with many CPU cores
+and lots of disk space. There was an empty data drive I used for this test. It's
+an 8TB conventional (non-SSD) disk. I made 3 partitions:
+
+- 10GB at the start. Formatted with ext4. Mounted at =/mnt/diskC-start=
+- Giant chunk at the center. Unformatted. Used to store raw bits
+- 10GB at the end. Formatted with ext4. Mounted at =/mnt/diskC-end=
+
+** Data
+I'm using images from one of the QUAKES flights. This is 5.4GB of uncompressed
+images (raw non-bayer-demosaiced bits). Each image is ~ 20MB.
+
+I read all the images into RAM (to not measure disk read speeds), and write them
+out to the test disk as fast as possible, measuring the amount of time it takes
+me to write everything and to =sync= the disks.
+
+** Baseline
+First, a baseline run. I just write all the images to disk (at the start of the
+drive), in the same files that the raw data was stored:
+
+#+begin_example
+$ ./test-throughput --out /mnt/diskC-$se /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(334): Reading took 2.4 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 27.8 seconds (0.10 per file on average)
+test-throughput.c(340): Writing+sync took 30.5 seconds (0.10 per file on average)
+#+end_example
+
+This and all other timing measurements are generally consistent to within a
+second or so.
+
+So raw disk throughput is a factor. We have a conventional hard disk (i.e. /not/
+an SSD). We're trying to sustain writes of 16 images/sec (320MB/s). This disk is
+already not keeping up: we're getting 10 images/sec. An SSD probably would help,
+but I don't have a blank one to test with.
+
+Another obvious way to minimize the throughput effects is to parallelize the
+writes using multiple RAIDed disks. I haven't actually tested this either, but
+we should try it.
+
+** Writing to the end of the disk
+Let's do the same thing, but let's write to the partition at the end of the
+drive.
+
+#+begin_example
+$ ./test-throughput --out /mnt/diskC-end /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(334): Reading took 2.2 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 51.3 seconds (0.18 per file on average)
+test-throughput.c(340): Writing+sync took 56.2 seconds (0.19 per file on average)
+#+end_example
+
+Apparently the location on the disk matters. A /lot/. Writing data at the start
+of the disk is almost a factor of 2 faster than at the end of the disk! This is
+far more significant than I imagined. If new files in a fresh file system are
+arranged from the start to the end, it's not surprising that the issues became
+apparent only towards the end of the flight. An SSD almost certaintly would
+mitigate this too.
+
+** File system effects
+Does the file system matter? Let's try this with the best possible file system:
+none at all. I simply write the raw bits one after the other in the block
+device:
+
+#+begin_example
+$ ./test-throughput --out /dev/sdb2 --direct 0 /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(334): Reading took 2.3 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 29.9 seconds (0.10 per file on average)
+test-throughput.c(340): Writing+sync took 29.9 seconds (0.10 per file on average)
+#+end_example
+
+It's slightly faster than the baseline number of 30.5 seconds, but it's within
+the noise. And even if this is a real effect, this is about 1.5% of improvement,
+which is really not worth it. It is very /possible/ that the file system cost
+builds up as the disk fills up, but 5.4GB wasn't enough to see a clear
+difference. We can run an experiment with more data, but I think we can just not
+worry about it.
+
+** Realtime JPEG compression
+We can throw CPU at the problem, to compress the data in realtime, to end up
+with less data to write. Let's try lossy JPEG compression. Let's ask for 10%: a
+/very/ low quality that we could never use in practice, but it should be fast to
+compute, producing small data files. I'm using [[https://opencv.org/][OpenCV]] to demosaic the
+Bayer-array images and [[https://freeimage.sourceforge.io/][libfreeimage]] to compress to JPEG. Both are stock from the
+CentOS7 repos. They /could/ be rebuilt with more aggressive optimizations, but
+this is sufficient for now:
+
+#+begin_example
+$ ./test-throughput --jpg 10 --out /mnt/diskC-start /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(334): Reading took 2.2 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 45.3 seconds (0.16 per file on average)
+test-throughput.c(340): Writing+sync took 45.8 seconds (0.16 per file on average)
+#+end_example
+
+It is too slow. I can clearly see that we're now CPU-limited, not I/O-limited. We
+wrote only 115MB instead of 5.4GB, and it was too slow. Maybe the =libfreeimage=
+implementation isn't the best; and maybe rebuilding it would be useful. It would
+/definitely/ be good to parallelize this, to spread the CPU load over multiple
+cores. I don't have that implemented, but I /do/ try a comparable test in the
+next section.
+
+This was at an unusable 10% quality. To see how much worse it gets, let's try
+this at a usable quality: 95%.
+
+#+begin_example
+$ ./test-throughput --jpg 95 --out /mnt/diskC-$se /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(334): Reading took 2.4 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 66.1 seconds (0.23 per file on average)
+test-throughput.c(340): Writing+sync took 68.9 seconds (0.24 per file on average)
+#+end_example
+
+Much worse. And we now have 1.2GB of data. Way better than the original 5.4GB,
+but worse than the 115MB we had at 10%.
+
+** Realtime =gzip= compression
+What if we apply lossless compression? I run the data through =gzip -1=: this is
+the lightest level of compression it offers, that computes the fastest
+
+#+begin_example
+$ ./test-throughput --gzip 1 --out /mnt/diskC-$se /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(334): Reading took 2.4 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 205.2 seconds (0.70 per file on average)
+test-throughput.c(340): Writing+sync took 208.0 seconds (0.71 per file on average)
+#+end_example
+
+*Slow*
+
+The 5.4GB became 3.9GB, so the I/O is a bit less stressed and we're clearly very
+CPU limited. Let's use =pigz= to parallelize this. I want 40 cores:
+
+#+begin_example
+$ ./test-throughput --gzip 1 --pigz 40 --out /mnt/diskC-$se /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(244): Using pigz with 40 cores
+test-throughput.c(334): Reading took 2.4 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 7.0 seconds (0.02 per file on average)
+test-throughput.c(340): Writing+sync took 24.8 seconds (0.08 per file on average)
+#+end_example
+
+We have a new champion. This is 15% faster than the direct method, and is
+arguably worth pursuing. Let's ask for more aggressive compression. It will tax
+the CPU more, but we'll get smaller files:
+
+#+begin_example
+$ ./test-throughput --gzip 6 --pigz 40 --out /mnt/diskC-$se /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(244): Using pigz with 40 cores
+test-throughput.c(334): Reading took 2.3 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 11.2 seconds (0.04 per file on average)
+test-throughput.c(340): Writing+sync took 25.7 seconds (0.09 per file on average)
+#+end_example
+
+It's actually a bit slower, and the file actually got a bit /bigger/: 4.0GB
+instead of 3.9GB. I guess the fine details in these images aren't very
+compressible.
+
+What if we do the same thing, but write to the end of the disk. The CPU cost
+should remain the same, but the I/O cost is going to rise, so this method should
+be relatively better at the end of the disk. I only bother with the lightest
+encryption:
+
+#+begin_example
+$ ./test-throughput --gzip 1 --pigz 40 --out /mnt/diskC-$se /mnt/diskB/2021-05-10--grandcanyon/*
+
+test-throughput.c(244): Using pigz with 40 cores
+test-throughput.c(334): Reading took 2.2 seconds (0.01 per file on average)
+test-throughput.c(337): Writing took 7.1 seconds (0.02 per file on average)
+test-throughput.c(340): Writing+sync took 43.2 seconds (0.15 per file on average)
+#+end_example
+
+Down to 43.2 seconds from 56.2 seconds: a 23% improvement.
+

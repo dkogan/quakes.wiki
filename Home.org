@@ -21,7 +21,6 @@ mistake. I didn't realize that these two modes existed.
 Once I realized there're two modes, I compute the [[2021-03-04--anafi-parrot-cal-redo-with-right-resolution][calibration of the "wide"
 images]]. /This/ is what we should be using.
 
-
 * Lonestar notes
 [[2021-03-10--pix4d-for-ubuntu-on-lonestar][Getting pix4d ubuntu packages running on lonestar]]
 
@@ -31,3 +30,7 @@ the runtime. [[2021-03-30--pix4d-studies-SV20190709][Results]].
 
 Sometimes we would see a Pix4D run diverge (find a solution that clearly isn't
 right). I [[2021-04-15--pix4d-convergence-bisection][chased down the cause]]
+
+* How to best write images to disk?
+We had some dropped frames towards the end of the last flight. I just ran a [[2021-07-12--disk-throughput-tests][few
+experiments]] to find the best way to do this reliably.
