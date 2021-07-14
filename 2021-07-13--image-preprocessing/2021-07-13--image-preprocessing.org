@@ -19,7 +19,7 @@ communicate this orientation like this:
 
 ** QUAKES
 Eight mostly down-looking cameras. The specific geometry was provided by Jacob
-Tims in [[2021-07-13--camera-pose-estimate.pdf][this document]]. We specify these like this (=$((...))= is the =zsh= math
+Tims in [[http://aargh.jpl.nasa.gov/proj/uavsar/wikifiles/2021-07-13--camera-pose-estimate.pdf][this document]]. We specify these like this (=$((...))= is the =zsh= math
 notation):
 
 *** Camera 1
