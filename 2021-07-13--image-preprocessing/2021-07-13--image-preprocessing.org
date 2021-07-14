@@ -19,10 +19,21 @@ communicate this orientation like this:
 
 ** QUAKES
 Eight mostly down-looking cameras. The specific geometry was provided by Jacob
-Tims in [[http://aargh.jpl.nasa.gov/proj/uavsar/wikifiles/2021-07-13--camera-pose-estimate.pdf][this document]]. We specify these like this (=$((...))= is the =zsh= math
-notation):
+Tims in [[http://aargh.jpl.nasa.gov/proj/uavsar/wikifiles/2021-07-13--camera-pose-estimate.pdf][this document]]. 
 
-*** Camera 1
+He later provided the camera IDs in this email:
+
+#+begin_example
+From: Tims, Jacob F (US 347C) <jacob.f.tims@jpl.nasa.gov>
+To: Kogan, Dima (US 347J) <dmitriy.kogan@jpl.nasa.gov>
+Cc: Assad, Christopher (US 347A) <christopher.assad@jpl.nasa.gov>
+Subject: RE: QUAKES camera pose estimate
+Date: Tue 13 Jul 2021 05:48:21 PM PDT
+#+end_example
+
+We specify these like this (=$((...))= is the =zsh= math notation):
+
+*** Camera 1 (330070)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. + 11.3)) \
@@ -32,7 +43,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 2
+*** Camera 2 (330075)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. + 11.3)) \
@@ -42,7 +53,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 3
+*** Camera 3 (330074)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. + 11.3)) \
@@ -52,7 +63,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 4
+*** Camera 4 (330068)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. + 11.3)) \
@@ -62,7 +73,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 5
+*** Camera 5 (330076)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. - 11.3)) \
@@ -72,7 +83,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 6
+*** Camera 6 (330071)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. - 11.3)) \
@@ -82,7 +93,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 7
+*** Camera 7 (330077)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. - 11.3)) \
@@ -92,7 +103,7 @@ notation):
   ...
 #+end_src
 
-*** Camera 8
+*** Camera 8 (330069)
 #+begin_src 
 ./raw-convert.py        \
   --camera-pitch-deg $((90. - 11.3)) \
