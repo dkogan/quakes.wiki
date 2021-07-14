@@ -34,3 +34,7 @@ right). I [[2021-04-15--pix4d-convergence-bisection][chased down the cause]]
 * How to best write images to disk?
 We had some dropped frames towards the end of the last flight. I just ran a [[2021-07-12--disk-throughput-tests][few
 experiments]] to find the best way to do this reliably.
+
+* How to make our data ready for processing
+Before passing things to pix4d, we need to create readable images, compute pose
+estimates and so on. We have a page to document [[2021-07-13--image-preprocessing][the current efforts]].

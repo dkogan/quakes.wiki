@@ -1,0 +1,107 @@
+* Extracting the poses
+The storage of the plane poses, so we have a pre-pre-processing tool to do that.
+
+* Plane-camera pose
+We currently have two systems:
+
+** SAR fusion
+Two mostly sideways-looking cameras. Cameras look to the left of the plane,
+pointed down a bit. Each camera is mounted sideways, rotated 90 degrees. We
+communicate this orientation like this:
+
+#+begin_src 
+./raw-convert.py        \
+  --camera-yaw-deg   90 \
+  --camera-pitch-deg 35 \
+  --camera-roll-deg  90 \
+  ...
+#+end_src
+
+** QUAKES
+Eight mostly down-looking cameras. The specific geometry was provided by Jacob
+Tims in [[2021-07-13--camera-pose-estimate.pdf][this document]]. We specify these like this (=$((...))= is the =zsh= math
+notation):
+
+*** Camera 1
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $((-(40.5/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 2
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $((-(17.1/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 3
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $(( (17.1/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 4
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $(( (40.5/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 5
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $((-(40.5/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 6
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $((-(17.1/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 7
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $(( (17.1/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 8
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $(( (40.5/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+* Tool
+
+The main tool to do the work is [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/raw-convert.py][=raw-convert.py=]]. 
