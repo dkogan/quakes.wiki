@@ -1,9 +1,10 @@
-* Calibration of the long lenses for the flight
+* Generic notes
+** Calibration of the long lenses for the flight
 [[2021-01-11--calibration-analysis][UAVSAR camera calibration feasibility study]]
 
 [[2021-04-01--eo-eo-ir-calibration][2021-04-01 sync test and calibration]]
 
-* Calibration of the Parrot Anafi drone
+** Calibration of the Parrot Anafi drone
 This is the drone Andrea uses to capture aerial images. It has two
 image-capture modes:
 
@@ -21,20 +22,24 @@ mistake. I didn't realize that these two modes existed.
 Once I realized there're two modes, I compute the [[2021-03-04--anafi-parrot-cal-redo-with-right-resolution][calibration of the "wide"
 images]]. /This/ is what we should be using.
 
-* Lonestar notes
+** Lonestar notes
 [[2021-03-10--pix4d-for-ubuntu-on-lonestar][Getting pix4d ubuntu packages running on lonestar]]
 
-* Pix4D run evaluation
+** Pix4D run evaluation
 We processed the same dataset using Pix4D on different machines, and analyzed
 the runtime. [[2021-03-30--pix4d-studies-SV20190709][Results]].
 
 Sometimes we would see a Pix4D run diverge (find a solution that clearly isn't
 right). I [[2021-04-15--pix4d-convergence-bisection][chased down the cause]]
 
-* How to best write images to disk?
+** How to best write images to disk?
 We had some dropped frames towards the end of the last flight. I just ran a [[2021-07-12--disk-throughput-tests][few
 experiments]] to find the best way to do this reliably.
 
-* How to make our data ready for processing
+** How to make our data ready for processing
 Before passing things to pix4d, we need to create readable images, compute pose
 estimates and so on. We have a page to document [[2021-07-13--image-preprocessing][the current efforts]].
+
+* Notes about specific flights
+* Generic organizational notes
+- [[Questions-for-Pix4D-July-19-2021][2021/07/19: Questions for Pix4D]]
