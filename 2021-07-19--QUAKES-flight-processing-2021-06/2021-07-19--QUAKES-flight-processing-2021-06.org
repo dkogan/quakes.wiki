@@ -6,12 +6,12 @@ time-sync them with the captured images.
 * Images
 The raw images live at
 
-  https://aargh.jpl.nasa.gov/proj/quakes/06-21-2021
+  [[https://aargh.jpl.nasa.gov/proj/quakes/06-21-2021]]
 
 These are a mystery header followed by an 8bit/pixel readout of the intensities
 for each pixel. Partially-processed data lives here:
 
-  https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/
+  [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/]]
 
 Here, the big dataset was split into smaller batches, for simpler processing.
 Each =batchN-raw= directory contains symlinks to the raw images.
@@ -171,7 +171,7 @@ kogan@aargh:/proj/uavsar/2021-06-21-quakes-grand-canyon$ ~/uavsar/./raw-convert.
   --camera-pitch-then-yaw \
   --model                   $D/cam68-dimacal-equalfxy.cameramodel \
   --image-dims              5120,3840 \
-  --outdir                  $D/2021-07-19--processed \
+  --outdir                  $D/2021-07-19--processed/images \
   "$D/batch$BATCH-raw/cam$CAM/*.raw" > $D/2021-07-19--processed/filename_latlonalt_opkdeg.vnl
 #+end_example
 
@@ -445,10 +445,29 @@ if __name__ == "__main__":
     print(f"camera_opt_rel_diff:\n{quality_report.camera_opt_rel_diff()}\n")
 #+end_src
 
+To run pix4d through this dataset on =fatty= (Dima's workstation):
+
 #+begin_example
 D=/mnt/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/
 
 P=2021-07-19--batch1--camera330068
 
-dobionic -- bash -c "DISPLAY=:0.0 LD_LIBRARY_PATH=/home/dima/jpl/uavsar/GLlibs ipython3 --pdb -- pix4d.py --workdir /tmp --images $D --geotags $D/filename_latlonalt_opkdeg.vnl $P"
+dobionic -- bash -c "DISPLAY=:0.0 LD_LIBRARY_PATH=/home/dima/jpl/uavsar/GLlibs ./pix4d.py --workdir /tmp --images $D/images --geotags $D/filename_latlonalt_opkdeg.vnl $P"
 #+end_example
+
+Some of this is =fatty=-specific:
+
+- =dobionic= invokes the Ubuntu/bionic chroot to make pix4d happy
+
+- The =DISPLAY= and =LD_LIBRARY_PATH= business is to tell pix4d how to talk to
+  the GPU despite me logging in to fatty remotely /and/ jumping into a chroot.
+  Pix4d can use the GPU to speed up some of its processing
+
+- =/mnt/proj= is an =sshfs= mount for =aargh:/proj=
+
+The results are [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/pix4d-results/][here]]. Specifically we can look at the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/pix4d-results/2021-07-19--batch1--camera330068/1_initial/report/html/][calibration report]].
+Everything looks really nice.
+
+The full computation took 5 hours, with the calibration taking about 4.5 hours
+of that.
+
