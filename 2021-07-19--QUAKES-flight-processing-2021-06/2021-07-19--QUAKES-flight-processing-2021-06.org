@@ -471,3 +471,67 @@ Everything looks really nice.
 The full computation took 5 hours, with the calibration taking about 4.5 hours
 of that.
 
+
+* Result visualization
+The results look nice overall, but looking more closely at the orthomosaic, we
+can clearly see that there's a large offset and also some sort of extra rotation
+that shouldn't be there.
+
+We can visualize the input geometry (specified in the
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/filename_latlonalt_opkdeg.vnl][=filename_latlonalt_opkdeg.vnl= file]]) using the [[https://github.jpl.nasa.gov/kogan/sfmviz][=sfmviz= tool]].
+
+I found similar /output/ data in the pix4d output [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/pix4d-results/2021-07-19--batch1--camera330068/1_initial/params/2021-07-19--batch1--camera330068_calibrated_external_camera_parameters_wgs84.txt][here]]. Swapping the lat/lon
+columns and adding our standard field label line produces the data I can feed to
+the visualizer: [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl][=filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl=]].
+
+On fatty I have an =ssfhs= mount: =aargh:/= on =/tmp/aargh=. I can visualize the
+/input/ geometry for the first image by projecting our captured image onto the ground:
+
+#+begin_src sh
+./sfmviz.py   \
+  --ground-altitude-m $((3455.*12.*2.54/100.))  \
+  --Nimages 1  \
+  --latlonalt-opkdeg-vnl /tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/filename_latlonalt_opkdeg.vnl \
+  /tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel \
+  '/tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/images/*.jpg'
+#+end_src
+
+I can also visualize the camera orientation in space:
+
+#+begin_src sh
+./sfmviz.py   \
+  --plot-camera-track \
+  --ground-altitude-m $((3455.*12.*2.54/100.))  \
+  --Nimages 1  \
+  --latlonalt-opkdeg-vnl /tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/filename_latlonalt_opkdeg.vnl \
+  /tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel \
+  '/tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/images/*.jpg'
+#+end_src
+
+This clearly shows the orientation we expect: camera is pointed mostly down with
+its pixels pointed (x,y) = (NE,SE).
+
+I can run the same commands to see where the pix4d optimization places the
+camera by using =--latlonalt-opkdeg-vnl
+filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl= in the commands
+above. The camera ends up in a completely different place, with a completely
+different orientation. Now the camera points /UP/ witht he pixels pointed
+(SW,SE). Since the camera is actually looking up at the sky, the projection the
+visualizer is computing is fictitious: the camera /does/ see the ground, but
+with a negative range.
+
+Here I used /my/ visualizer to interpret the geometry, as pix4d computed it. So
+the above interpretation is correct /only/ if we both understand
+(omega,phi,kappa) in the same way, which hasn't been obvious so far. We can now
+conclusively answer this question by comparing /my/ ground projections with
+pix4d's ground projections (looking at their output in qgis). My tool says that
+the first image (16558) ends up at
+
+#+begin_example
+35.89403,-112.05345,6785ft (Northing 3972707.89 Easting 404926.66 Zone 12N)
+#+end_example
+
+I give those coordinates to qgis, and it tells me that they're 40km away from
+the swath. So this is conclusive proof that pix4d is not interpreting
+(omega,phi,kappa) the way my tools are. If they had a way to visualize the
+/input/, we would have known this weeks ago.
