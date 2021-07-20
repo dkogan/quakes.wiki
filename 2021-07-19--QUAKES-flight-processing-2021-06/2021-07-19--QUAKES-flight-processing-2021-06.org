@@ -484,6 +484,8 @@ I found similar /output/ data in the pix4d output [[https://aargh.jpl.nasa.gov/p
 columns and adding our standard field label line produces the data I can feed to
 the visualizer: [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl][=filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl=]].
 
+Similarly, the output intrinsics live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/pix4d-results/2021-07-19--batch1--camera330068/1_initial/params/2021-07-19--batch1--camera330068_pix4d_calibrated_internal_camera_parameters.cam][here]], and the resulting model is [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/cam330068__pix4d-processed-2021-07-19.cameramodel][here]].
+
 On fatty I have an =ssfhs= mount: =aargh:/= on =/tmp/aargh=. I can visualize the
 /input/ geometry for the first image by projecting our captured image onto the ground:
 
@@ -513,12 +515,13 @@ its pixels pointed (x,y) = (NE,SE).
 
 I can run the same commands to see where the pix4d optimization places the
 camera by using =--latlonalt-opkdeg-vnl
-filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl= in the commands
-above. The camera ends up in a completely different place, with a completely
-different orientation. Now the camera points /UP/ witht he pixels pointed
-(SW,SE). Since the camera is actually looking up at the sky, the projection the
-visualizer is computing is fictitious: the camera /does/ see the ground, but
-with a negative range.
+filename_latlonalt_opkdeg__pix4d-processed-2021-07-19.vnl= and
+=/tmp/aargh/proj/uavsar/2021-06-21-quakes-grand-canyon/cam330068__pix4d-processed-2021-07-19.cameramodel=
+in the commands above. The camera ends up in a completely different place, with
+a completely different orientation. Now the camera points /UP/ witht he pixels
+pointed (SW,SE). Since the camera is actually looking up at the sky, the
+projection the visualizer is computing is fictitious: the camera /does/ see the
+ground, but with a negative range.
 
 Here I used /my/ visualizer to interpret the geometry, as pix4d computed it. So
 the above interpretation is correct /only/ if we both understand
