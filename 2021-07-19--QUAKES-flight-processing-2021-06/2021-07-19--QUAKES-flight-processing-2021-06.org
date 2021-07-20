@@ -1,0 +1,454 @@
+We did a QUAKES flight over the Grand Canyon on 2021/06/21. We used 8
+down-looking EO cameras. No IR cameras. The plane sends out its pose
+periodically. Chris Assad post-processed the log of plane poses to try to
+time-sync them with the captured images.
+
+* Images
+The raw images live at
+
+  https://aargh.jpl.nasa.gov/proj/quakes/06-21-2021
+
+These are a mystery header followed by an 8bit/pixel readout of the intensities
+for each pixel. Partially-processed data lives here:
+
+  https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/
+
+Here, the big dataset was split into smaller batches, for simpler processing.
+Each =batchN-raw= directory contains symlinks to the raw images.
+
+* Plane pose
+The processed data in
+
+  https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/
+
+has =gps_data*= directories, which contain plane poses. At this time,
+=gps_data_v2= is preferred. It contains two sets of GPS data:
+
+- =latitude=, =longitude=: these appear to come from the GPS unit directly. They
+  appear to be correct in absolute terms, but are sampled at a slower rate than
+  our images, and are unsynchronized. So these have some time error, which
+  results in positional error in our direction of motion. I haven't checked to
+  see if this error is biased or not (i.e. to see if we have a consistent time
+  lead/lag)
+
+- =interp_lat=, =interp_lon=: these are some sort of filtered position that's
+  synced with our images. These are correct locally, but have a slowly-shifting
+  bias that's on the order of kilometers.
+
+Today we use the =latitude=, =longitude=, but hopefully we'll make/get a more
+reliable set of data eventually.
+
+* Plane-camera transform
+We assume the cameras are close-enough to the INS that the translation is 0, but
+we do need to provide a rotation. We use the mechanical drawings provided by
+Jacob Tims in [[http://aargh.jpl.nasa.gov/proj/uavsar/wikifiles/2021-07-13--camera-pose-estimate.pdf][this document]]. He later provided the camera IDs as well in this
+email:
+
+#+begin_example
+From: Tims, Jacob F (US 347C) <jacob.f.tims@jpl.nasa.gov>
+To: Kogan, Dima (US 347J) <dmitriy.kogan@jpl.nasa.gov>
+Cc: Assad, Christopher (US 347A) <christopher.assad@jpl.nasa.gov>
+Subject: RE: QUAKES camera pose estimate
+Date: Tue 13 Jul 2021 05:48:21 PM PDT
+#+end_example
+
+We specify these like this (=$((...))= is the =zsh= math notation):
+
+*** Camera 1 (330070)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $((-(40.5/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 2 (330075)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $((-(17.1/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 3 (330074)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $(( (17.1/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 4 (330068)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. + 11.3)) \
+  --camera-yaw-deg   $(( (40.5/2.))) \
+  --camera-roll-deg  0 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 5 (330076)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $((-(40.5/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 6 (330071)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $((-(17.1/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 7 (330077)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $(( (17.1/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+*** Camera 8 (330069)
+#+begin_src 
+./raw-convert.py        \
+  --camera-pitch-deg $((90. - 11.3)) \
+  --camera-yaw-deg   $(( (40.5/2.))) \
+  --camera-roll-deg  180 \
+  --camera-pitch-then-yaw
+  ...
+#+end_src
+
+* Intrinsics
+We captured calibration images prior to the flight, but I haven't processed
+these images yet, for uninteresting reasons. Thus I'm using the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel][result of an
+earlier calibration]] for the time being. This came from an earlier chessboard
+calibration that was manually modified to match fx = fy (since pix4d requires
+this). This should be close-enough for testing. And hopefully pix4d will fit a
+better model anyway.
+
+* Raw conversion
+Now that we have the images, intrinsics, plane pose and a plane-camera
+transform, we can produce the data we can feed to pix4d. The main tool to do the
+work is [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/raw-convert.py][=raw-convert.py=]].
+
+I did an initial conversion for one camera in one batch:
+
+#+begin_example
+kogan@aargh:/proj/uavsar/2021-06-21-quakes-grand-canyon$ BATCH=1
+
+kogan@aargh:/proj/uavsar/2021-06-21-quakes-grand-canyon$ CAM=330068
+
+kogan@aargh:/proj/uavsar/2021-06-21-quakes-grand-canyon$ D=$PWD
+
+kogan@aargh:/proj/uavsar/2021-06-21-quakes-grand-canyon$ ~/uavsar/./raw-convert.py \
+  --ins-vnl                 $D/gps_data_v2/batch${BATCH}cam$CAM.vnl \
+  --body-manufacturer       QUAKES \
+  --body-model              EO-5120x3840 \
+  --lens-model              'Schneider Xenon FF 100mm T2.1' \
+  --body-serial-number      $CAM \
+  --lens-serial-number      $CAM \
+  --focal-length-nominal-mm 100 \
+  --pixels-per-mm           $((1./6.4e-3)) \
+  --camera-pitch-deg        $((90. + 11.3)) \
+  --camera-yaw-deg          $(( (40.5/2.))) \
+  --camera-roll-deg         0 \
+  --camera-pitch-then-yaw \
+  --model                   $D/cam68-dimacal-equalfxy.cameramodel \
+  --image-dims              5120,3840 \
+  --outdir                  $D/2021-07-19--processed \
+  "$D/batch$BATCH-raw/cam$CAM/*.raw" > $D/2021-07-19--processed/filename_latlonalt_opkdeg.vnl
+#+end_example
+
+The results live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/][here]]. This is the converted JPEGs (EXIF tags contain the lens
+intrinsics and IDs) and a separate [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/filename_latlonalt_opkdeg.vnl][=filename_latlonalt_opkdeg.vnl=]] file
+containing the poses. It is possible to write the roll,pitch,yaw into the EXIF,
+but those are then interpreted as the poses of the /vehicle/ with some unknown
+vehicle-camera transform. Putting the pose into a separate file allows us to use
+an omega,phi,kappa rotation, which represents a camera-world transformation.
+This is ingestable with our =pix4d.py= tool we use to drive the headless pix4d.
+We will get this working with the graphical pix4d as well; later.
+
+* Pix4d
+We're now ready for pix4d. We use this script to run the solve (not yet in
+version control anywhere):
+
+=pix4d.py=:
+
+#+begin_src python
+#!/usr/bin/python3
+
+r'''Run pix4d!'''
+
+
+import sys
+import argparse
+import re
+import os
+
+import pix4dengine.pipeline
+import pix4dengine.exports
+import pix4dengine.utils.gcp
+import pix4dengine.algo
+import numpy as np
+import numpysane as nps
+import pyproj
+
+def parse_args():
+    parser = \
+        argparse.ArgumentParser(description = __doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    parser.add_argument('--reprocess',
+                        action = 'store_true',
+
+                        help='''If given, reprocess an existing project instead of creating a new one''')
+
+    parser.add_argument('--workdir',
+                        default='/tmp',
+                        help=r'''The work directory. "/tmp" by default''')
+
+    parser.add_argument('--images',
+                        help=r''',-separated list of directories to images''')
+
+    parser.add_argument('--gcp',
+                        help='''The GCP .vnl file is given with this argument''')
+
+    parser.add_argument('--geotags',
+                        help='''The .vnl indicating the
+                        lat/lon/alt/omega/phi/kappa for the camera in each
+                        image''')
+
+    parser.add_argument('--only',
+                        help=r'''If given, don't solve the full problem. ONLY compute the requested stage(s).
+Takes a comma-separated list of strings in ('calib','dense','ortho')''')
+
+    parser.add_argument('--lock-intrinsics',
+                        action = 'store_true',
+                        help=r'''If given, we do NOT solve for the lens
+                        intrinsics, but use the ones on input''')
+    parser.add_argument('--lock-extrinsics',
+                        action = 'store_true',
+                        help=r'''If given, we do NOT solve for the camera
+                        extrinsics, but use the ones on input''')
+
+    parser.add_argument('project',
+                        help='''Project name''')
+
+    args = parser.parse_args()
+
+    if args.only is not None:
+        choices=set(('calib','dense','ortho'))
+        args.only = args.only.split(',')
+        if not all( o in choices for o in args.only ):
+            raise Exception(f"--only should be a ,-separated list; each element must be in {choices}")
+
+    if not args.reprocess and not args.images:
+        raise Exception("--images required if not --reprocess")
+
+    return args
+
+
+# Defines the local cartesian coordinate system. Before use, MUST be filled-in
+# by proj_context__init()
+proj_context = None
+def proj_context__init(latlon,
+                       allow_reinit = False,
+                       recenter     = True):
+    r'''Initializes our locally-planar coordinate system at the given latlon
+
+Used by ne_from_latlon() and latlon_from_ne(). This function MUST be called
+before either of those
+
+    '''
+
+    global proj_context
+
+    if proj_context is not None:
+        if not allow_reinit:
+            raise Exception("Trying to initialize an already-initialized proj_context")
+
+    zone = 1 + int((latlon[1] + 180) // 6)
+    proj_context = dict(proj = \
+                        pyproj.Proj(proj           = 'utm',
+                                    zone           = zone,
+                                    ellps          = 'WGS84',
+                                    preserve_units = False # output in meters
+                                    ))
+
+    e,n = proj_context['proj'](latlon[1], latlon[0])
+    if recenter:
+        proj_context['ne0'] = np.array((n,e))
+    else:
+        proj_context['ne0'] = (0,0)
+
+
+def ne_from_latlon(latlon):
+    '''Compute translated UTM (northing,easting) from a lat,lon pair
+
+Reports (northing,easting) in meters in a common UTM coordinate system. The
+local coordinate system is defined by calling proj_context__init(), which MUST
+be done before calling this function
+
+    '''
+
+    global proj_context
+    if proj_context is None:
+        raise Exception("Need to initialize the context by calling proj_context__init() before computing coord transformations")
+
+    e,n = proj_context['proj'](latlon[..., 1], latlon[..., 0])
+    return nps.glue( nps.dummy(np.array(n),-1),
+                     nps.dummy(np.array(e),-1),
+                     axis=-1 ) - proj_context['ne0']
+
+
+def latlon_from_ne(ne):
+    '''Compute lat,lon from a translated UTM (northing,easting)
+
+Ingests a (northing,easting) in meters in a common UTM coordinate system. The
+local coordinate system is defined by calling proj_context__init(), which MUST
+be done before calling this function
+
+    '''
+
+    global proj_context
+    if proj_context is None:
+        raise Exception("Need to initialize the context by calling proj_context__init() before computing coord transformations")
+
+    lon,lat = proj_context['proj'](ne[..., 1] + proj_context['ne0'][1],
+                                   ne[..., 0] + proj_context['ne0'][0], inverse=True)
+
+    return nps.glue( nps.dummy(np.array(lat),-1),
+                     nps.dummy(np.array(lon),-1),
+                     axis=-1 )
+
+
+
+
+
+if __name__ == "__main__":
+
+    print(f"Number of GPUs available: {pix4dengine.number_of_cuda_gpus()}")
+
+    args = parse_args()
+
+    login             = 'geodesy1@jpl.nasa.gov'
+    password          = '70a8bee1'
+    proj_context__init( (35.645544,-117.478877),
+                        recenter = False)
+
+    pix4dengine.login_seat(login, password)
+
+    workdir = args.workdir
+    if args.reprocess:
+        project = pix4dengine.open_project(args.project, workdir)
+    else:
+
+        if args.geotags is not None:
+            latlongalt_opkdeg = np.loadtxt(args.geotags,
+                                           usecols=(1,2,3,4,5,6))
+            with open(args.geotags, 'r') as f:
+                filenames = [l.split(maxsplit=1)[0] for l in f \
+                             if l[0] != '#']
+
+            geotags = [pix4dengine.geotag.Geotag(image        = os.path.basename(filenames[i]),
+                                                 latitude     = latlongalt_opkdeg[i,0],
+                                                 longitude    = latlongalt_opkdeg[i,1],
+                                                 altitude     = latlongalt_opkdeg[i,2],
+                                                 omega        = latlongalt_opkdeg[i,3],
+                                                 phi          = latlongalt_opkdeg[i,4],
+                                                 kappa        = latlongalt_opkdeg[i,5],
+                                                 hor_accuracy = 100.,
+                                                 ver_accuracy = 100.,
+                                                 ) \
+                       for i in range(len(filenames))]
+
+        else:
+            geotags = None
+
+        project = pix4dengine.create_project(args.project,
+                                             image_dirs      = args.images.split(','),
+                                             work_dir        = workdir,
+                                             external_geoloc = geotags
+                                             )
+
+        if args.gcp:
+
+            # shape (N,3) where each row is (northing,easting,altitude)
+            gcps_id_n_e_a = np.loadtxt(args.gcp)
+            gcps_id_lat_lon_a = \
+                nps.glue( gcps_id_n_e_a[...,(0,)],
+                          latlon_from_ne(gcps_id_n_e_a[...,1:3]),
+                          gcps_id_n_e_a[...,(3,)],
+                          axis=-1 )
+            project.add_3d_gcps([pix4dengine.utils.gcp.GCP3D(id    = int(id),
+                                                             label = str(id),
+                                                             lat   = lat,
+                                                             lon   = lon,
+                                                             alt   = alt) \
+                                 for id,lat,lon,alt in gcps_id_lat_lon_a])
+
+
+    config = {pix4dengine.algo.calib.AlgoOption.CALIBRATION_EXT_PARAM_OPT:
+              "All" if not args.lock_extrinsics else "None",
+              pix4dengine.algo.calib.AlgoOption.CALIBRATION_INT_PARAM_OPT:
+              "All" if not args.lock_intrinsics else "None"}
+
+    if not args.only:
+
+        algorithm = pix4dengine.algo.calib.make_algo(config = config)
+        algorithm(project)
+        print(f"done with algorithm 'calib'")
+
+        algorithm = pix4dengine.algo.dense.make_algo()
+        algorithm(project)
+        print(f"done with algorithm 'dense'")
+
+        algorithm = pix4dengine.algo.ortho.make_algo()
+        algorithm(project)
+        print(f"done with algorithm 'ortho'")
+
+
+        # pipeline = pix4dengine.pipeline.Pipeline()
+        # pipeline.run(project)
+
+    else:
+
+        for algo in args.only:
+
+            if   algo == 'calib': algorithm = pix4dengine.algo.calib.make_algo(config = config)
+            elif algo == 'dense': algorithm = pix4dengine.algo.dense.make_algo()
+            elif algo == 'ortho': algorithm = pix4dengine.algo.ortho.make_algo()
+            else: raise
+
+            algorithm(project)
+            print(f"done with algorithm '{args.only}'")
+
+    quality_report = pix4dengine.exports.get_report(project)
+    print(f"calibration_quality_status:\n{quality_report.calibration_quality_status()}\n")
+    print(f"absolute_geolocation_rms:\n{quality_report.absolute_geolocation_rms()}\n")
+    print(f"camera_opt_rel_diff:\n{quality_report.camera_opt_rel_diff()}\n")
+#+end_src
+
+#+begin_example
+D=/mnt/proj/uavsar/2021-06-21-quakes-grand-canyon/2021-07-19--processed/
+
+P=2021-07-19--batch1--camera330068
+
+dobionic -- bash -c "DISPLAY=:0.0 LD_LIBRARY_PATH=/home/dima/jpl/uavsar/GLlibs ipython3 --pdb -- pix4d.py --workdir /tmp --images $D --geotags $D/filename_latlonalt_opkdeg.vnl $P"
+#+end_example
