@@ -1,6 +1,8 @@
 * Extracting the poses
 The storage of the plane poses, so we have a pre-pre-processing tool to do that.
 
+*Chris: please fill this in* 
+
 * Plane-camera pose
 We currently have two systems:
 
@@ -18,101 +20,89 @@ communicate this orientation like this:
 #+end_src
 
 ** QUAKES
-Eight mostly down-looking cameras. The specific geometry was provided by Jacob
-Tims in [[http://aargh.jpl.nasa.gov/proj/uavsar/wikifiles/2021-07-13--camera-pose-estimate.pdf][this document]]. 
-
-He later provided the camera IDs in this email:
-
-#+begin_example
-From: Tims, Jacob F (US 347C) <jacob.f.tims@jpl.nasa.gov>
-To: Kogan, Dima (US 347J) <dmitriy.kogan@jpl.nasa.gov>
-Cc: Assad, Christopher (US 347A) <christopher.assad@jpl.nasa.gov>
-Subject: RE: QUAKES camera pose estimate
-Date: Tue 13 Jul 2021 05:48:21 PM PDT
-#+end_example
-
-We specify these like this (=$((...))= is the =zsh= math notation):
-
-*** Camera 1 (330070)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. + 11.3)) \
-  --camera-yaw-deg   $((-(40.5/2.))) \
-  --camera-roll-deg  0 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 2 (330075)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. + 11.3)) \
-  --camera-yaw-deg   $((-(17.1/2.))) \
-  --camera-roll-deg  0 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 3 (330074)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. + 11.3)) \
-  --camera-yaw-deg   $(( (17.1/2.))) \
-  --camera-roll-deg  0 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 4 (330068)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. + 11.3)) \
-  --camera-yaw-deg   $(( (40.5/2.))) \
-  --camera-roll-deg  0 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 5 (330076)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. - 11.3)) \
-  --camera-yaw-deg   $((-(40.5/2.))) \
-  --camera-roll-deg  180 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 6 (330071)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. - 11.3)) \
-  --camera-yaw-deg   $((-(17.1/2.))) \
-  --camera-roll-deg  180 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 7 (330077)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. - 11.3)) \
-  --camera-yaw-deg   $(( (17.1/2.))) \
-  --camera-roll-deg  180 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
-
-*** Camera 8 (330069)
-#+begin_src 
-./raw-convert.py        \
-  --camera-pitch-deg $((90. - 11.3)) \
-  --camera-yaw-deg   $(( (40.5/2.))) \
-  --camera-roll-deg  180 \
-  --camera-pitch-then-yaw
-  ...
-#+end_src
+Eight mostly down-looking cameras. Detailed processing described on a
+[[2021-07-19--QUAKES-flight-processing-2021-06][flight-specific page]].
 
 * Tool
+The main tool to do the work is [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/raw-convert.py][=raw-convert.py=]]. See the [[2021-07-19--QUAKES-flight-processing-2021-06][notes about a
+particular flight]] for usage examples.
 
-The main tool to do the work is [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/raw-convert.py][=raw-convert.py=]]. 
+** Benchmarks
+I just spent a bit of time optimizing. Lots of benchmarks processing 50 images
+appear below. All results from =aargh=, with these shell variables:
+
+#+begin_src sh
+BATCH=1
+CAM=330068
+D=/proj/uavsar/2021-06-21-quakes-grand-canyon
+#+end_src
+
+Initially there was no parallelization, and all the image processing was
+implemented as Python calls to =numpy= and =cv2=. None of the hot loops were
+written in Python, but this was still not very efficient:
+
+#+begin_example
+time ~/uavsar/raw-convert.py \
+  --ins-vnl                 $D/gps_data_v2/batch${BATCH}cam$CAM.vnl \
+  --body-manufacturer       QUAKES \
+  --body-model              EO-5120x3840 \
+  --lens-model              'Schneider Xenon FF 100mm T2.1' \
+  --body-serial-number      $CAM \
+  --lens-serial-number      $CAM \
+  --focal-length-nominal-mm 100 \
+  --pixels-per-mm           $((1./6.4e-3)) \
+  --camera-pitch-deg        $((90. + 11.3)) \
+  --camera-yaw-deg          $(( (40.5/2.))) \
+  --camera-roll-deg         0 \
+  --camera-pitch-then-yaw \
+  --model                   $D/cam68-dimacal-equalfxy.cameramodel \
+  --image-dims              5120,3840 \
+  --outdir                  /tmp/img \
+  --Nimages 50 \
+  "$D/batch$BATCH-raw/cam$CAM/*.raw"
+
+...
+99.07s user 7.11s system 121% cpu 1:27.74 total
+#+end_example
+
+The last number is the wall-clock time. Here we spent 87.74s. Re-implementing
+the logic in C improves things:
+
+#+begin_example
+38.84s user 7.69s system 143% cpu 32.323 total
+#+end_example
+
+/Far/ better. Internally we compute lots of integer divisions, which I initially
+optimized with [[https://github.com/ridiculousfish/libdivide][=libdivide=]]. But then I discovered that the usual trick of
+precomputing the division in a bigger integer is even faster. So that's what the
+above result does.
+
+More benchmarking showed that the JPEG compression was now a significant
+bottleneck. I'm using opencv to do the writing, but it's calling out to
+=libjpeg= internally to do all (hopefully) the work. =aargh= has an ancient OS,
+with an old, cpu-generic build of =libjpeg=. So I grabbed the latest (2.1.0)
+sources of [[https://libjpeg-turbo.org/][=libjpeg-turbo=]], and built them using gcc 8 (still ancient, but
+better than 4.8, which is what =aargh= has). I load the new binary by setting a
+linker preload in the above call:
+
+#+begin_example
+LD_PRELOAD=/home/kogan/libjpeg.so.62
+#+end_example
+
+The result:
+
+#+begin_example
+37.04s user 5.43s system 166% cpu 25.450 total
+#+end_example
+
+Cool. 88s became 32s, which became 25s. I'm sure there's more to squeeze here,
+but I stopped, and grabbed a big hammer: parallelization. I reran the same
+command with =-j 10= to parallelize us 10 ways. The result:
+
+#+begin_example
+35.85s user 9.13s system 807% cpu 5.569 total
+#+end_example
+
+So 5.6 seconds to process 50 images. This isn't quite realtime (we're capturing
+8 sets of images at 2Hz), but still quite good. We can make this better, but
+this is probably good-enough for now.
