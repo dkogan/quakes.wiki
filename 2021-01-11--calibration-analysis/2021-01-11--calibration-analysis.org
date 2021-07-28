@@ -208,6 +208,34 @@ I expected much worse. It looks like the uncertainty in the best case
 (twice-as-big and double-dense chessboard) is 50% worse than in the pinhole
 case.
 
+** More cameras
+What if instead of monocular solves we calibrated multiple cameras at once?
+Let's try.
+
+
+#+begin_src sh
+analyses/dancing/dance-study.py --scan Ncameras \
+               --Nscan-samples 5 \
+               --Ncameras 1,5   --camera-spacing 0.25 \
+               --Nframes 100 \
+               --range 6 \
+               --tilt-radius 70 \
+               --object-spacing 0.077 \
+               --object-width-n 10 --object-height-n 10 \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-max 100 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--scan-Ncameras.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_src
+
+[[2021-01-11--calibration-analysis--scan-Ncameras.svg]]
+
+So this helps significantly. Calibrating a set of 4 cameras together improves
+the uncertainty by a factor of 2, compared to a monocular calibration.
+
 ** Fixed frames
 I also looked at the possibility of using a total station to precisely localize
 the chessboard pose for each observation. This allows us to precisely compute
@@ -264,11 +292,13 @@ our problem.
 
 ** Conclusion
 One way to make such long-lens, narrow-fov calibration work is to survey the
-chessboard geometry. Otherwise it's marginal:
+chessboard geometry. Otherwise it's challenging:
 
 The monocular calibration can be made to work with a bigger and denser
 chessboard. We can also get much more data, and we can tilt the chessboard even
 more.
+
+More simultaneous cameras helps a /lot/. We should do that.
 
 We need to figure out exactly how close we can get while keeping things in
 focus. Some amount of focus blur is acceptable, as long as it doesn't introduce
