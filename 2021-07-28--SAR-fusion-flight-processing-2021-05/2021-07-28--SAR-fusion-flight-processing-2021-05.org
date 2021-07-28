@@ -1,0 +1,200 @@
+* Overview
+
+All the data for this flight lives [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-05-10--sar-fusion-grand-canyon/][here]]. The results of the data processing
+described in this document live [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-05-10--sar-fusion-grand-canyon/2021-07-28--processed/][here]].
+
+We did a SAR fusion flight over the Grand Canyon on 2021-05-10. This used 3
+cameras:
+
+- Two EO cameras: 330068, 330075
+- One IR camera: 102
+
+In the dataset, the plane is flying mostly towards the West. The cameras are in
+a rig looking out the window on the left side. They're pitched down ~ 35deg, and
+each camera is rotated sideways.
+
+In this document I handle the EO cameras only.
+
+* Data processing
+We have INS data representing the pose of the plane, but only a rough estimate
+of the plane-camera transformation. So the data-ingestion process is:
+
+1. Raw-convert a handful of images from each camera
+
+2. Use the [[https://github.jpl.nasa.gov/kogan/sfmviz][=sfmviz=]] tool to visualize each image using a rough pose estimate.
+   Manually pick a handful of features to compute a pose correction
+
+3. Use the [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/raw-convert.py][=raw-convert=]] tool to handle the bulk raw conversion and the
+   corrected pose
+
+** Initial pre-conversion
+First we need some readable images. Something like this (modified for each
+camera and batch) works:
+
+#+begin_src sh
+./raw-convert.py \
+  --image0 0 --Nimages 1 \
+  --image-dims 5120,3840 \
+  --outdir /tmp \
+  '/tmp/aargh/proj/uavsar/2021-05-10--sar-fusion-grand-canyon/batch2-raw/cam330075/*.raw'
+#+end_src
+
+** Pose correction
+The =sfmviz= tool can be used to pick features and to solve for a pose. This is
+not finished or documented, but it's usable-enough. Here's a local patch I run
+with to cache the features from the various images I've fed it so far:
+
+#+begin_src diff
+diff --git a/sfmviz.py b/sfmviz.py
+index 78c2adf..48a9abe 100755
+--- a/sfmviz.py
++++ b/sfmviz.py
+@@ -1818,6 +1849,140 @@ class SFMviz_Gl_Window(fltk.Fl_Gl_Window):
+                                                           latlonall = np.array(()))
+ 
+ 
++                        if 0:
++                            # batch1 image 0
++                            ctx['qiall']     = np.array([[ 322.32160881, 2394.08331513],
++                                                         [ 727.05613961,  919.59799722],
++                                                         [1208.99642281, 1150.65272269],
++                                                         [ 673.36547351,  488.1382915 ],
++                                                         [1111.06176995, 3709.0577348 ],
++                                                         [3392.19990897, 3270.96802614],
++                                                         [3797.72433724, 3163.85961924],
++                                                         [4573.58276807,  915.12175021]])
++                            ctx['latlonall'] = np.array([[  36.07860361, -111.87121238],
++                                                         [  36.09503172, -111.89809532],
++                                                         [  36.11396997, -111.89183803],
++                                                         [  36.09343505, -111.90638348],
++                                                         [  36.10851412, -111.84770766],
++                                                         [  36.16361691, -111.85769737],
++                                                         [  36.1719903 , -111.85923425],
++                                                         [  36.18613125, -111.88722739]])
++                        elif 0:
++                            # batch2 image 0
++                            ctx['qiall']     = np.array([[4503.33753857, 2635.98799277],
++                                                         [3814.81352205, 1596.49457665],
++                                                         [3720.31396645,  182.70737621],
++                                                         [ 417.06783231, 2931.09229284],
++                                                         [ 944.88424524, 2770.70043004],
++                                                         [ 696.60563594,  746.91792225],
++                                                         [  65.69961425, 1222.9142963 ],
++                                                         [ 369.09034506, 2559.50430994],
++                                                         [1612.8643593 , 2754.7038685 ],
++                                                         [ 918.14496888, 1265.44147001]])
++
++                            ctx['latlonall'] = np.array([[  35.90734395, -114.30053459],
++                                                         [  35.89490592, -114.31394466],
++                                                         [  35.89125321, -114.33404031],
++                                                         [  35.8174713 , -114.28735775],
++                                                         [  35.83291384, -114.29190551],
++                                                         [  35.81853842, -114.32854383],
++                                                         [  35.79702295, -114.3197051 ],
++                                                         [  35.81449028, -114.29409741],
++                                                         [  35.85226242, -114.29413954],
++                                                         [  35.82914509, -114.31861387]])
++                        elif 0:
++                            # batch2 image 0 cam330075
++                            ctx['qiall'] = \
++                                np.array([[1625.96882699, 3047.45652339],
++                                          [2187.30877543, 2504.86021357],
++                                          [1452.77343913, 1695.05745332],
++                                          [1718.92928239,  753.56264547],
++                                        [ 607.68521638, 2124.45634301],
++                                          [1549.54618242,  202.02239391]])
++                            ctx['latlonall'] = \
++                                np.array([[  35.89861465, -114.29243333],
++                                          [  35.90736733, -114.30073482],
++                                          [  35.89399608, -114.3107366 ],
++                                          [  35.89734197, -114.32294066],
++                                          [  35.87908035, -114.30363053],
++                                          [  35.89357468, -114.33133308]])
++                        elif 0:
++                            # batch2 image 140
++                            ctx['qiall']     = np.array([[3060.08805224, 2481.78774894],
++                                                         [4782.2983219 , 3294.91420448],
++                                                         [4734.02424439,  118.73505937],
++                                                         [3005.94767575,  832.22455808],
++                                                         [1916.18028844,  219.24407613],
++                                                         [1852.27728301, 3554.20689259]])
++
++                            ctx['latlonall'] = np.array([[  35.86987127, -114.45568313],
++                                                         [  35.90104134, -114.4476515 ],
++                                                         [  35.8962294 , -114.48877377],
++                                                         [  35.86547182, -114.48035972],
++                                                         [  35.8378932 , -114.49182582],
++                                                         [  35.84482274, -114.4361145 ]])
++                        elif 0:
++                            # batch1 image0 cam330075
++                            ctx['qiall'] = \
++                                np.array([[4963.44056791, 1328.43308378],
++                                          [3673.17121816, 3303.52184201],
++                                          [1596.28586824, 3132.5522124 ],
++                                          [1505.25399057, 3017.99013253],
++                                          [ 441.63542304, 3739.63044803],
++                                          [1181.53179331, 1149.37833012],
++                                          [ 724.13597904, 2315.18534559],
++                                          [1148.74152204, 2695.91724989],
++                                          [ 693.4477414 , 3539.85649674],
++                                          [3436.31900321, 1108.28074565]])
++                            ctx['latlonall'] = \
++                                np.array([[  36.22044228, -111.87786666],
++                                          [  36.20725337, -111.85698655],
++                                          [  36.17393583, -111.85778198],
++                                          [  36.17207377, -111.85921376],
++                                          [  36.15030349, -111.84811747],
++                                          [  36.16535767, -111.88529506],
++                                          [  36.15760632, -111.86881152],
++                                          [  36.16490894, -111.86345923],
++                                          [  36.1557738 , -111.85133189],
++                                          [  36.20530342, -111.88114743]])
++
++                        elif 0:
++                            # QUAKES batch1 cam68
++                            ctx['qiall'] = \
++                                np.array([[ 974.76890575, 2139.19129897],
++                                          [ 541.08016713, 3491.63871976],
++                                          [1665.67578371, 1255.50878715],
++                                          [2383.15369482, 2592.89237325],
++                                          [4911.35260482, 3336.07903803],
++                                          [ 773.87648779, 1870.75474964]])
++                            ctx['latlonall'] = \
++                                np.array([[  36.20647057, -112.24602775],
++                                          [  36.19188936, -112.23799552],
++                                          [  36.21454607, -112.24914938],
++                                          [  36.21343778, -112.23606616],
++                                          [  36.22723982, -112.22015437],
++                                          [  36.20613313, -112.24896575]])
++
++
++                        # Debugging code. If we start out with some (presumably
++                        # hard-coded points), use them to run a solve
++                        if len(ctx['qiall']) >= 1:
++                            self.v.set_latlon_markers(       nps.atleast_dims(ctx['latlonall'], -2))
++                            set_image_pixel_markers(i_image, nps.atleast_dims(ctx['qiall'], -2))
++
++
++                            alt = np.array([sampleDEM(*ll) for ll in ctx['latlonall']])
++                            lla = nps.glue(ctx['latlonall'], nps.dummy(alt,-1), axis=-1)
++                            print(f"latlonalt = np.{repr(lla)}")
++                            print(f"q = np.{repr(ctx['qiall'])}")
++                            print(f"filenames[0] = {filenames[0]}")
++
++                        if len(ctx['qiall']) >= 6:
++                            solve()
++                        if len(ctx['qiall']) >= 1:
++                            self.redraw()
++                            return 1
++
+ 
+                     if ctx['ipt'] == 0:
+                         ctx['latlonall'] = nps.glue(ctx['latlonall'], latlon, axis=-2)
+#+end_src
+
+The correction is printed on stdout, and the results are used in the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-05-10--sar-fusion-grand-canyon/2021-07-28--processed/process.sh][processing
+script]].
+
+** Final conversion
+The logic appears in the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-05-10--sar-fusion-grand-canyon/2021-07-28--processed/process.sh][processing script]]. It's the current "best-effort". Used
+for this and the QUAKES datasets.

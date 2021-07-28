@@ -42,7 +42,8 @@ estimates and so on. We have a page to document [[2021-07-13--image-preprocessin
 
 * Notes about specific flights
 
-[[2021-07-19--QUAKES-flight-processing-2021-06][Processing notes]] for the QUAKES flight over the Grand Canyon on 2021/06.
+- [[2021-07-28--SAR-fusion-flight-processing-2021-05][2021-05 SAR fusion flight over the Grand Canyon processning notes]]
+- [[2021-07-19--QUAKES-flight-processing-2021-06][2021-06 QUAKES flight over the Grand Canyon processning notes]]
 
 * Generic organizational notes
 - [[Questions-for-Pix4D-July-19-2021][2021/07/19: Questions for Pix4D]]
