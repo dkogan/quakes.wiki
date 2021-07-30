@@ -404,3 +404,154 @@ As expected, the crisper images at 28ft aren't enough to overcome the
 uncertainty reduction we get due to the smaller apparent chessboards. And huge
 numbers of observations do appear to make this work. If the noise-due-to-focus
 is indeed unbiases and gaussian.
+
+* Using surveyed ground features
+What if we give up on using a chessboard, but instead we use pre-surveyed ground
+features to calibrate? Then the geometric overlap issues go away. As well as
+concerns about the optical glass and potentially unstable-during-install
+intrinsics.
+
+mrcal can solve such a calibration (fixed "frames", observing world points
+instead of chessboards). The uncertainty analysis will need a look. For a single
+observation, this is partly done already. For an SFM-like solve, where one
+moving camera is observing stuff, this is not yet done at all.
+
+We can, however, analyze the usefulness of such a solve /today/ by pretending
+that instead of looking at fixed points on the ground, we're looking at fixed
+giant chessboards. Just one observation for now.
+
+We have a 5120x3840 image with a 100mm lens and 6.4um-wide photo sites. So the
+horizontal FOV is 2*arctan(6.4e-6*5120/2. / 100e-3) = 18.6 deg. Let's say the
+plane is 12000m above sea level (roughly what we have been doing), and let's say
+the ground is at 1000m, so the plane is 11000m above ground. If looking straight
+down, the linear distance seen by that horizontal FOV is 3.6km. The vertical FOV
+is smaller, and I want to be at least somewhat conservative, so let's say my
+"chessboard" is 2km wide. I can use non-square chessboards, but let's keep it
+simple for now.
+
+Let's simulate some number of perfectly-flat chessboard observations with some
+positional fuzz:
+
+#+begin_example
+analyses/dancing/dance-study.py --scan Nframes \
+               --Nscan-samples 5 \
+               --Ncameras 1 \
+               --Nframes 1,5 \
+               --range 11000 \
+               --fixed-frames \
+               --tilt-radius 0 \
+               --yaw-radius 0 \
+               --z-radius 1000 \
+               --calobject-warp 0 0 \
+               --object-spacing $((2000./(10.-1.))) \
+               --object-width-n 10 --object-height-n 10 \
+               --skip-calobject-warp-solve \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-min 8000 \
+               --uncertainty-at-range-sampled-max 15000 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--giant-chessboard--flat.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_example
+
+[[2021-01-11--calibration-analysis--giant-chessboard--flat.svg]]
+
+We see that more chessboards helps us out. But where's the 1-chessboard case?
+It's out at infinity. A perfectly flat chessboard has infinite uncertainty here.
+We need some range variation, and the positional fuzz of multiple chessboards
+was essential here.
+
+To represent a more realistic case, let's look at /one/ chessboard, but let's
+warp the chessboard. Let it be parabolic: rising to 100m from the center along
+one dimension, and falling 100m from the center along the other dimension.
+
+#+begin_example
+analyses/dancing/dance-study.py \
+               --Ncameras 1 \
+               --Nframes 1 \
+               --range 11000 \
+               --fixed-frames \
+               --tilt-radius 0 \
+               --yaw-radius 0 \
+               --z-radius 0 \
+               --calobject-warp 100 -100 \
+               --object-spacing $((2000./(10.-1.))) \
+               --object-width-n 10 --object-height-n 10 \
+               --skip-calobject-warp-solve \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-min 8000 \
+               --uncertainty-at-range-sampled-max 15000 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--giant-chessboard--one-parabolic.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_example
+
+[[2021-01-11--calibration-analysis--giant-chessboard--one-parabolic.svg]]
+
+Not great, but also far better than infinitely uncertain. What if the parabolic
+warping of the chessboard was 10 times stronger?
+
+#+begin_example
+analyses/dancing/dance-study.py \
+               --Ncameras 1 \
+               --Nframes 1 \
+               --range 11000 \
+               --fixed-frames \
+               --tilt-radius 0 \
+               --yaw-radius 0 \
+               --z-radius 0 \
+               --calobject-warp 1000 -1000 \
+               --object-spacing $((2000./(10.-1.))) \
+               --object-width-n 10 --object-height-n 10 \
+               --skip-calobject-warp-solve \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-min 8000 \
+               --uncertainty-at-range-sampled-max 15000 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--giant-chessboard--one-parabolic-1km.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_example
+
+[[2021-01-11--calibration-analysis--giant-chessboard--one-parabolic-1km.svg]]
+
+As expected, it's much better. Let's stick with this, and look at the effects of
+point count: a 10x10 chessboard is 100 points, and it will be effortful to get
+that many good points.
+
+#+begin_example
+analyses/dancing/dance-study.py --scan object_width_n \
+               --Nscan-samples 4 \
+               --Ncameras 1 \
+               --Nframes 1 \
+               --range 11000 \
+               --fixed-frames \
+               --tilt-radius 0 \
+               --yaw-radius 0 \
+               --z-radius 0 \
+               --calobject-warp 1000 -1000 \
+               --object-spacing $((2000./(10.-1.))) \
+               --object-width-n 4,10 \
+               --skip-calobject-warp-solve \
+               --observed-pixel-uncertainty 2 \
+               --ymax 10 \
+               --uncertainty-at-range-sampled-min 8000 \
+               --uncertainty-at-range-sampled-max 15000 \
+               --full-observations-only \
+               ../uavsar/2021-01-06--dance-study/pinhole.cameramodel \
+               --hardcopy ../uavsar.wiki/2021-01-11--calibration-analysis/2021-01-11--calibration-analysis--giant-chessboard--one-parabolic-1km-scan-density.svg \
+               --terminal 'svg size 800,600       noenhanced solid dynamic font ",14"'
+#+end_example
+
+[[2021-01-11--calibration-analysis--giant-chessboard--one-parabolic-1km-scan-density.svg]]
+
+So more points are very helpful, but don't make or break things
+catastrophically. Finally, let's do the same thing with a splined model to get a
+true estimate of uncertainty... I just tried it. A single chessboard is far too
+sparse to produce usable uncertainties with a nonparametric model. I guess let's
+assume pinhole for the time being.
