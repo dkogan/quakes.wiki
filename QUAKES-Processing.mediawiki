@@ -1,0 +1,2 @@
+The QUAKES processing document ultimately will contain how the data, once collected is moved on to storage, preprocessed and the finally processed to extract the data products that we're interested in (ortho rectified imagery, 3D point cloud, and a mosaic). I've started writing a document on how I think it should be done, but currently the process we're following is a little more hodge podgey.  
+
