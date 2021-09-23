@@ -1,4 +1,4 @@
-Directions for Rob and all: How to set up and run a job on frontera using $SCRATCH
+```text Directions for Rob and all: How to set up and run a job on frontera using $SCRATCH
 
 General:
 https://frontera-portal.tacc.utexas.edu/guides/getting-started/ has helpful stuff;
@@ -193,6 +193,7 @@ The p4d report is in
 /work2/06612/jwparke4/frontera/p4dRuns/testR3/fromScratch/mRobTrack2_cam68_v4/1_initial/report
 ==><F'ra><==#jwparke4#88$ ls
 html  report.xml
+```
 
 
 
