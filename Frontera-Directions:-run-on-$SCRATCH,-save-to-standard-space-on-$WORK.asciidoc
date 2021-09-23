@@ -1,4 +1,4 @@
-```text Directions for Rob and all: How to set up and run a job on frontera using $SCRATCH
+Directions for Rob and all: How to set up and run a job on frontera using $SCRATCH
 
 General:
 https://frontera-portal.tacc.utexas.edu/guides/getting-started/ has helpful stuff;
@@ -27,7 +27,7 @@ A reprocessing run requires a project file <tag>.p4d, a directory of images, and
 To manage the copy to SCRATCH, the batch run and the results, I have a script ~jwparke4/bin/masterP4.py 
 that expects files to be in a setup area at
 /work2/06612/<user>/frontera/p4dRuns/<projDir> (see example below).  In what follows I will refer to this as $BASE. For the typical reprocessing example below, we use the -i, -l, and -f options; the -f option signals we are reprocessing. A helpful description may be found by invoking
-$ ~jwparke4/bin/masterP4.py -h
+```text $ ~jwparke4/bin/masterP4.py -h
 masterP4.py: 
 NAME
    masterP4.py -- 
@@ -70,7 +70,7 @@ DESCRIPTION
      sbatchScript will copy results back to $WORK/p4dRuns
 
   for help use --help
-
+```
 
 Image files can be somewhere else, in some known directory on /work2, call that $imagePath. The images must be the same ones in the prior run that produced the <tag>.p4d file.
 
@@ -79,6 +79,7 @@ Image files can be somewhere else, in some known directory on /work2, call that 
 Editing the fP4.sb slurm batch submission script, 
 invoked by masterP4.py
 The batch control file by default is  named $BASE/fP4.sb; the one I’m currently using for <150 image jobs has contents
+```text
 #!/bin/bash
 ### fP4.sb: run the SN job in a local ($SCRATCH) directory.
 # Intended to be called from python script that does setenv SBATCH_JOB_NAME xxx
@@ -105,20 +106,22 @@ time zsh -f ~jwparke4/bin/run56 \
 rm -Rf $SCRBASE/images
 cp -Rfp $SCRBASE $WORK/p4dRuns/${SBATCH_JOB_NAME}/fromScratch
 [EOF]
-
+```
 For larger jobs I use the  “small” queue, so I swap in the following lines for their similar ones from the original
 :
+```text
 #SBATCH -o small_job.o%j    # Name of stdout output file
 #SBATCH -e small_job.o%j    # Name of stderr output file
 #SBATCH -p small    # Queue name
 #SBATCH -t 2:00:00        # Run time (hh:mm:ss)
-
+```
 Details of queue limits are listed at https://frontera-portal.tacc.utexas.edu/user-guide/running/, 			Table 5. Frontera Production Queues
 
 I was having a hard time getting this script to accept environment variables from the masterP4.py script: the trick is to use the construction
+```text
       sbatchCmd = "sbatch --export ALL  %s"%(sbatchScript)
       os.system(sbatchCmd)
-
+```
 Following the Example:
 
 I’ve created /work2/06612/jwparke4/frontera/p4dRuns/testRZ
@@ -132,6 +135,7 @@ Results:
 
 In the directory $BASE, a file and a subdirectory have been added:
 /work2/06612/jwparke4/frontera/p4dRuns/testR3
+```text
 $ ls -lt
 total 136
 drwxr-x--- 3 jwparke4 G-822755   4096 Sep  1 20:00 fromScratch
@@ -158,7 +162,7 @@ drwxr-x--- 5 jwparke4 G-822755   4096 Sep  1 20:00 mRobTrack2_cam68_v4
 lrwxrwxrwx 1 jwparke4 G-822755    100 Sep  1 19:40 imageSrc -> /work2/06612/jwparke4/frontera/images/2021-05-10--sar-fusion-grand-canyon/batch2-converted/cam330068
 -rw-r----- 1 jwparke4 G-822755 117159 Sep  1 19:40 mRobTrack2_cam68_v4.p4d.orig
 -rwxr-x--- 1 jwparke4 G-822755   1232 Sep  1 19:40 fP4.sb
-
+```
 dev_job.o3479658 contains the stdout+stderr of the batch job.  Look here for errors.
 mRobTrack2_cam68_v4.p4d.orig is a modified copy of the project file, repointed so the image paths refer to the copies on the scratch file.
 mRobTrack2_cam68_v4.p4d is similar, but has been modified by the pix4d run.
@@ -178,6 +182,7 @@ drwxr-x--- 5 jwparke4 G-822755    4096 Sep  1 19:58 1_initial
 
 Note that 
 mRobTrack2_cam68_v4.log contains the timing for each sub-part of the pix4d operations, eg at coarsest reporting:
+```text
 ==><F'ra><==#jwparke4#84$ grep '>>>' mRobTrack2_cam68_v4.log 
 [2021.09.01 19:42:21][  5%RAM][ 57%CPU][Info]: >>>Computing keypoints<<< done in 58s:117ms / 0.968617 min.
 [2021.09.01 19:42:34][  5%RAM][100%CPU][Info]: >>>Computing matches<<< done in 12s:537ms / 0.20895 min.
