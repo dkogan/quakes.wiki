@@ -24,6 +24,9 @@ Using masterP4.py for reprocessing a run from a JPL machine
 
 A reprocessing run requires a project file <tag>.p4d, a directory of images, and a batch script. 
 
+NOTE script masterP4.py was updated Sept. 30, 2021 to fully support fresh runs from images only, with no GCP's or prior *p4d file. Checked with the case
+/work2/06612/jwparke4/frontera/p4dRuns/dimaDroneSVno-c, using Dima's /home1/08078/dkogan/SV20190709 88 image set (Flight-S and Flight-N, selected from a larger drone set of Andrea's for Searles Valley) copied to my local /work2/06612/jwparke4/frontera/images/droneSV.
+
 To manage the copy to SCRATCH, the batch run and the results, I have a script ~jwparke4/bin/masterP4.py 
 that expects files to be in a setup area at
 /work2/06612/<user>/frontera/p4dRuns/<projDir> (see example below).  In what follows I will refer to this as $BASE. For the typical reprocessing example below, we use the -i, -l, and -f options; the -f option signals we are reprocessing. A helpful description may be found by invoking
@@ -91,7 +94,6 @@ The batch control file by default is  named $BASE/fP4.sb; the one I’m currentl
 #SBATCH -p development    # Queue name
 #SBATCH -N 1              # Total number of nodes requested
 #SBATCH -n 1              # Tasks count
-#SBATCH -c 56 		  # cpus per task
 #SBATCH -t 2:00:00        # Run time (hh:mm:ss)
 #SBATCH -A QUAKES         # Chargeable group name
 
