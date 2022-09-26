@@ -40,6 +40,10 @@ experiments]] to find the best way to do this reliably.
 Before passing things to pix4d, we need to create readable images, compute pose
 estimates and so on. We have a page to document [[2021-07-13--image-preprocessing][the current efforts]].
 
+** 2022/09 QUAKES camera calibration
+We calibrated the 8-camera QUAKES rig to get the intrinsics and extrinsics. we
+have [[2022-09-21--quakes-calibration][detailed notes]]
+
 * Notes about specific flights
 
 - [[2021-07-28--SAR-fusion-flight-processing-2021-05][2021-05 SAR fusion flight over the Grand Canyon processning notes]]

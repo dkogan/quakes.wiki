@@ -1,0 +1,219 @@
+* Rig layout
+We calibrated the QUAKES cameras. This consists of:
+
+- 8 5120x3840 color cameras with long lenses (focal length ~ 15000 pixels).
+  These consist of
+
+  - 4 cameras mounted upside-down
+    - 330068
+    - 330070
+    - 330074
+    - 330075
+
+  - 4 cameras monute rightside-up
+    - 330069
+    - 330071
+    - 330076
+    - 330077
+
+These cameras have limited overlap. So for the purposes of calibration, we added
+1 MUSE camera: a 5120x3840 monochrome camera with a very wide lens (focal length
+~ 1900 pixels).
+
+* Calibration runs
+
+We did a calibration on <2023-09-15 Fri>. This revealed some issues, and we only
+ended up with good data for cameras 320032,330069,330070. This is [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance0/][=dance0=]].
+
+We did two good calibration runs on <2022-09-21 Wed> that had data for all 9
+cameras. These are [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]]. Note that the rig geometry is expected
+to be consistent beetween all the dances. The MUSE camera 320032 /may/ sit at a
+different geometry from the others in [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance0/][=dance0=]] vs [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]] (it was
+re-mounted).
+
+After collecting the data for [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]] we moved the rig around a
+bit to potentially get SFM results. This is [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/movingaround/][=movingaround=]].
+
+* Processing
+
+We extracted the corners in each dataset:
+
+#+begin_src sh
+mrgingham --gridn 14 -j20 '*.jpg' > corners.vnl
+#+end_src
+
+Then we rotated the corners for the known upside-down cameras (cameras are
+identified numerically, in a sorted-by-serial-number order):
+
+#+begin_src sh
+< corners.vnl ~/projects/mrgingham/mrgingham-rotate-corners --180 'cam[01356]' --gridn 14 > corners.rotated.vnl
+#+end_src
+
+
+
+
+#+begin_example
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance1$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000,15000,15000,15000,15000,15000,15000      \
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --out /tmp                    \
+  --imagersize 5120 3840        \
+  'frame*-cam'${^$(seq 0 8)}'.jpg'
+## initial solve: geometry only
+## RMS error: 0.5272904249821481
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+mrcal.c(5351): Threw out some outliers (have a total of 1880 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 2563 now); going again
+## final, full optimization
+mrcal.c(5351): Threw out some outliers (have a total of 2952 now); going again
+## RMS error: 0.12362960230017361
+RMS reprojection error: 0.1 pixels
+Worst residual (by measurement): 0.7 pixels
+Noutliers: 2952 out of 349468 total points: 0.8% of the data
+calobject_warp = [-0.00026995 -0.00029117]
+
+Wrote /tmp/camera-0.cameramodel
+Wrote /tmp/camera-1.cameramodel
+Wrote /tmp/camera-2.cameramodel
+Wrote /tmp/camera-3.cameramodel
+Wrote /tmp/camera-4.cameramodel
+Wrote /tmp/camera-5.cameramodel
+Wrote /tmp/camera-6.cameramodel
+Wrote /tmp/camera-7.cameramodel
+Wrote /tmp/camera-8.cameramodel
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance1$ cd ../dance2
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000,15000,15000,15000,15000,15000,15000      \
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --out /tmp                    \
+  --imagersize 5120 3840        \
+  'frame*-cam'${^$(seq 0 8)}'.jpg'
+## initial solve: geometry only
+## RMS error: 0.9984202853634632
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+mrcal.c(5351): Threw out some outliers (have a total of 2227 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 2996 now); going again
+## final, full optimization
+mrcal.c(5351): Threw out some outliers (have a total of 3436 now); going again
+## RMS error: 0.13044925064607504
+RMS reprojection error: 0.1 pixels
+Worst residual (by measurement): 0.8 pixels
+Noutliers: 3436 out of 389844 total points: 0.9% of the data
+calobject_warp = [-0.00029611 -0.00023468]
+
+^Z
+zsh: suspended  ~/projects/mrcal/mrcal-calibrate-cameras --corners-cache corners.rotated.vnl 
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ mv /tmp/camera-* ../dance1
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ fg
+[1]  + continued  ~/projects/mrcal/mrcal-calibrate-cameras --corners-cache corners.rotated.vnl 
+Wrote /tmp/camera-0.cameramodel
+Wrote /tmp/camera-1.cameramodel
+Wrote /tmp/camera-2.cameramodel
+Wrote /tmp/camera-3.cameramodel
+Wrote /tmp/camera-4.cameramodel
+Wrote /tmp/camera-5.cameramodel
+Wrote /tmp/camera-6.cameramodel
+Wrote /tmp/camera-7.cameramodel
+Wrote /tmp/camera-8.cameramodel
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ mv /tmp/camera-* .        
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ cd ../dance0
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$                                           
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000      \                                    
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --imagersize 5120 3840        \
+  'frame*-cam'{0,2,3}'.jpg'       
+## initial solve: geometry only
+## RMS error: 1.4380058930952353
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+
+
+
+
+
+
+
+
+
+
+
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000      \                                    
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --imagersize 5120 3840        \
+  'frame*-cam'{0,2,3}'.jpg'       
+## initial solve: geometry only
+## RMS error: 1.4380058930952353
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+mrcal.c(5351): Threw out some outliers (have a total of 785 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 1070 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 1152 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 1172 now); going again
+mrcal.c(5407): WARNING: regularization ratio for lens distortion exceeds 1%. Is the scale factor too high? Ratio = 97.810/4878.491 = 0.020
+## final, full optimization
+mrcal.c(5407): WARNING: regularization ratio for lens distortion exceeds 1%. Is the scale factor too high? Ratio = 99.289/4656.518 = 0.021
+## RMS error: 0.13730645028131708
+RMS reprojection error: 0.1 pixels
+Worst residual (by measurement): 0.8 pixels
+Noutliers: 1172 out of 123480 total points: 0.9% of the data
+calobject_warp = [-0.00026788 -0.00021637]
+
+Wrote ./camera-0.cameramodel
+Wrote ./camera-1.cameramodel
+Wrote ./camera-2.cameramodel
+#+end_example
+
+
+
+
+
+
+
+
+
+
+
+~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000      \
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --out /tmp                    \
+  --imagersize 5120 3840        \
+  'frame*-cam'${^$(seq 0 8)}'.jpg'
+
+ ~/projects/mrcal/mrcal-stereo                     \
+  --az-fov-deg 25 --az0-deg 2    \
+  --el-fov-deg 20 --el0-deg -8   \
+  --pixels-per-deg -4            \
+  --disparity-range 0 150        \
+  --sgbm-p1 600                  \
+  --sgbm-p2 2400                 \
+  --sgbm-uniqueness-ratio 5      \
+  --sgbm-disp12-max-diff 1       \
+  --sgbm-speckle-window-size 200 \
+  --sgbm-speckle-range 2         \
+  --outdir /tmp                  --viz stereo \
+  /mnt/fatty/tmp/camera-[01].cameramodel \
+  frame00001-cam[02].jpg
