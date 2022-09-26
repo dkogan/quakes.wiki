@@ -41,7 +41,7 @@ Before passing things to pix4d, we need to create readable images, compute pose
 estimates and so on. We have a page to document [[2021-07-13--image-preprocessing][the current efforts]].
 
 ** 2022/09 QUAKES camera calibration
-We calibrated the 8-camera QUAKES rig to get the intrinsics and extrinsics. we
+We calibrated the 8-camera QUAKES rig to get the intrinsics and extrinsics. We
 have [[2022-09-21--quakes-calibration][detailed notes]]
 
 * Notes about specific flights
