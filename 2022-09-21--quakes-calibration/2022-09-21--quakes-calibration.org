@@ -1,38 +1,40 @@
 * Rig layout
-We calibrated the QUAKES cameras. This consists of:
+We calibrated all the QUAKES cameras together. These live in a fixed rig
+consisting of:
 
 - 8 5120x3840 color cameras with long lenses (focal length ~ 15000 pixels).
   These consist of
 
-  - 4 cameras mounted upside-down
+  - 4 cameras mounted upside-down. Serial numbers
     - 330068
     - 330070
     - 330074
     - 330075
 
-  - 4 cameras monute rightside-up
+  - 4 cameras mounted rightside-up. Serial numbers
     - 330069
     - 330071
     - 330076
     - 330077
 
-These cameras have limited overlap. So for the purposes of calibration, we added
-1 MUSE camera: a 5120x3840 monochrome camera with a very wide lens (focal length
-~ 1900 pixels).
+These 8 cameras have very limited overlap. So for the purposes of calibration,
+we added 1 MUSE camera: a 5120x3840 monochrome camera with a /very/ wide lens
+(focal length ~ 1900 pixels). This camera was temporarily fixed to the rig. It
+was a rigid unit during the calibration data gathering only.
 
-* Calibration runs
+* Which dataset is which?
 
 We did a calibration on <2023-09-15 Fri>. This revealed some issues, and we only
 ended up with good data for cameras 320032,330069,330070. This is [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance0/][=dance0=]].
 
 We did two good calibration runs on <2022-09-21 Wed> that had data for all 9
-cameras. These are [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]]. Note that the rig geometry is expected
-to be consistent beetween all the dances. The MUSE camera 320032 /may/ sit at a
-different geometry from the others in [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance0/][=dance0=]] vs [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]] (it was
-re-mounted).
+cameras. These are [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]]. Note that the /rig/ geometry is
+expected to be consistent beetween all the dances while the /MUSE/ camera 320032
+/ sit at a different geometry from the others in [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance0/][=dance0=]] vs [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]]: it was re-mounted.
 
 After collecting the data for [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance1/][=dance1=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/dance2/][=dance2=]] we moved the rig around a
-bit to potentially get SFM results. This is [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/movingaround/][=movingaround=]].
+bit to potentially get SFM results. This is in the [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/movingaround/][=movingaround= directory]].
 
 * Processing
 
@@ -42,26 +44,194 @@ We extracted the corners in each dataset:
 mrgingham --gridn 14 -j20 '*.jpg' > corners.vnl
 #+end_src
 
-Then we rotated the corners for the known upside-down cameras (cameras are
-identified numerically, in a sorted-by-serial-number order):
+Then we rotated the corners for the known upside-down cameras (cameras appear in
+a sorted-by-serial-number order):
 
 #+begin_src sh
 < corners.vnl ~/projects/mrgingham/mrgingham-rotate-corners --180 'cam[01356]' --gridn 14 > corners.rotated.vnl
 #+end_src
 
+And I calibrate. I process each dance separately. I try a splined and a
+parametric lens model. And with a splined model I try a central and noncentral
+projection. From experience with MUSE, only the splined model and noncentral
+projection will fit the MUSE lens well. Solves that don't fit (central
+projection or parametric lens model) will produce a bias, which could show up as
+nonstable intrinsics and/or extrinsics between dances 1 and 2. For solves that
+work properly, I expect everything to appear very stable between dances 1 and 2.
+
+Note that we're hitting a limitation of mrcal here: splined models have a
+field-of-view encoded in the model type, which varies dramatically between the
+MUSE and QUAKES cameras. So I want to use a different model, for them but I
+cannot: mrcal demands a single type of lensmodel across the whole solve. So I
+pick a field-of-view wide-enough for MUSE, with a dense point spacing. Most of
+the splined points will be completely wasted in the QUAKES images, but the dense
+spacing will hopefully result in sufficient fidelity in the QUAKES models.
+
+The calibration command:
+
+#+begin_src sh
+for dance (dance[012]) {
+  for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
+    (
+      cd $dance
+
+      for noncentral (0 1) {
+
+          if ((noncentral)) {
+            [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] || continue
+
+            tooldir=~/projects/mrcal-noncentral
+            what="splined-noncentral"
+          } else {
+            if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
+              what="splined"
+            } else {
+              what="opencv8"
+            }
+
+            tooldir=~/projects/mrcal
+          }
+
+          outdir=calibration-$what
+
+          mkdir -p $outdir
+
+          if [[ $dance = "dance0" ]] {
+              focal="1900,15000,15000"
+              globs=('frame*-cam'${^$(echo 0 2 3)}'.jpg')
+          } else {
+              focal="1900,15000,15000,15000,15000,15000,15000,15000,15000"
+              globs=('frame*-cam'${^$(seq 0 8)}'.jpg')
+          }
+
+          echo '-----------------------'
+          $tooldir/mrcal-calibrate-cameras      \
+            --corners-cache corners.rotated.vnl \
+            --lensmodel $lensmodel              \
+            --focal $focal                      \
+            --object-spacing 0.0588             \
+            --object-width-n 14                 \
+            --out $outdir                       \
+            --imagersize 5120 3840              \
+            $globs
 
 
+          if [[ $dance = "dance0" ]] {
+            mv $outdir/camera-{1,2}.cameramodel
+            mv $outdir/camera-{2,3}.cameramodel
+          }
+      }
+    )
+  }
+}
+#+end_src
+
+As stated about I have 3 kinds of solves:
+
+1. =LENSMODEL_OPENCV8=
+2. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120= noncentral
+3. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120=
+
+I can run various diagnostics, but let's cut right to the chase: let's look at
+the cross-validation diffs between each camera. As stated above, the first two
+shouldn't be great, but the last one hopefully /will/ be great.
+
+#+begin_src sh
+for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
+    for noncentral (0 1) {
+        
+      if ((noncentral)) {
+        [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] || continue
+
+        tooldir=~/projects/mrcal-noncentral
+        what="splined-noncentral"
+      } else {
+        if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
+          what="splined"
+        } else {
+          what="opencv8"
+        }
+
+        tooldir=~/projects/mrcal
+      }
+
+      outdir=calibration-$what
+
+      for i (`seq 0 8`) {
+
+        if ((i==0)) {
+               whatcamera="the MUSE camera"
+           } else {
+               whatcamera="QUAKES camera $i"
+           }
+
+        $tooldir/mrcal-show-projection-diff   \
+          --no-uncertainties                  \
+          --radius 500                        \
+          --valid-intrinsics-region           \
+          --hardcopy ~/jpl/uavsar.wiki/2022-09-21--quakes-calibration/diff-dance12-$what-cam$i.gp \
+          --title "Cross-validation diff for $whatcamera. Calibration computed using a $what model" \
+          dance[12]/$outdir/camera-$i.cameramodel
+      }
+    }
+}
+#+end_src
+
+
+I culled observations
+
+#+begin_src sh
+for d (dance1 dance2) {
+  for r (500 650 800 1000) {
+    < $d/corners.rotated.vnl ~/projects/mrcal/mrcal-cull-corners \
+      --cull-rad-off-center $r \
+      --where 2560 2280 \
+      --filename cam0 \
+    > $d/corners.rotated.cull0-rad$r.vnl
+
+    vnl-join --vnl-sort - -j filename $d/corners.rotated.cull0-rad$r.vnl \
+       <(< $d/corners.rotated.cull0-rad$r.vnl \
+           vnl-filter -p filename --has level \
+         | vnl-uniq -c \
+         | vnl-filter 'count > 20' -p filename ) \
+    | sponge $d/corners.rotated.cull0-rad$r.vnl
+  }
+}
+#+end_src
+
+And I reoptimize all of these with a central projection
+
+#+begin_src sh
+lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120;
+for dance (dance1 dance2) {
+    (
+      cd $dance
+      tooldir=~/projects/mrcal
+
+      for r (500 650 800 1000) {
+
+            focal="1900"
+            globs=('frame*-cam0.jpg')
+
+            $tooldir/mrcal-calibrate-cameras      \
+              --corners-cache corners.rotated.cull0-rad$r.vnl \
+              --lensmodel $lensmodel              \
+              --focal $focal                      \
+              --object-spacing 0.0588             \
+              --object-width-n 14                 \
+              --out /tmp                          \
+              --imagersize 5120 3840              \
+              $globs
+
+            mv /tmp/camera-0.cameramodel /tmp/camera-0-$dance-cull0-rad$r.cameramodel
+      }
+  )
+}
+#+end_src
 
 #+begin_example
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance1$ ~/projects/mrcal/mrcal-calibrate-cameras \
-  --corners-cache corners.rotated.vnl \
-  --lensmodel LENSMODEL_OPENCV8 \
-  --focal 1900,15000,15000,15000,15000,15000,15000,15000,15000      \
-  --object-spacing 0.0588       \
-  --object-width-n 14           \
-  --out /tmp                    \
-  --imagersize 5120 3840        \
-  'frame*-cam'${^$(seq 0 8)}'.jpg'
+
+
 ## initial solve: geometry only
 ## RMS error: 0.5272904249821481
 
