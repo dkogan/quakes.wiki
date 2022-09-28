@@ -117,8 +117,8 @@ for dance (dance[012]) {
 
 
           if [[ $dance = "dance0" ]] {
-            mv $outdir/camera-{1,2}.cameramodel
             mv $outdir/camera-{2,3}.cameramodel
+            mv $outdir/camera-{1,2}.cameramodel
           }
       }
     )
@@ -313,64 +313,205 @@ images. Is that enough to localize each QUAKES camera in the rig? Let's do the
 
 #+begin_src sh
 r=1200
+outdir_plots=/home/dima/uavsar.wiki/2022-09-21--quakes-calibration
 
 for dance (dance[012]) {
   for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
     (
       cd $dance
 
-      for noncentral (0 1) {
+      if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
+        what="splined"
+      } else {
+        what="opencv8"
+      }
+      tooldir=~/projects/mrcal
 
-          if ((noncentral)) {
-            [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] || continue
+      outdir=calibration-$what
 
-            tooldir=~/projects/mrcal-noncentral
-            what="splined-noncentral"
-          } else {
-            if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
-              what="splined"
-            } else {
-              what="opencv8"
-            }
+      mkdir -p $outdir
 
-            tooldir=~/projects/mrcal
-          }
+      if [[ $dance = "dance0" ]] {
+          focal="1900,15000,15000"
+          globs=('frame*-cam'${^$(echo 0 2 3)}'.jpg')
+      } else {
+          focal="1900,15000,15000,15000,15000,15000,15000,15000,15000"
+          globs=('frame*-cam'${^$(seq 0 8)}'.jpg')
+      }
 
-          outdir=calibration-$what
+      echo '-----------------------'
+      $tooldir/mrcal-calibrate-cameras      \
+        --corners-cache corners.rotated.cull0-rad$r.vnl \
+        --lensmodel $lensmodel              \
+        --focal $focal                      \
+        --object-spacing 0.0588             \
+        --object-width-n 14                 \
+        --out /tmp                          \
+        --imagersize 5120 3840              \
+        $globs
 
-          mkdir -p $outdir
+      if [[ $dance = "dance0" ]] {
+        mv /tmp/camera-{2,3}.cameramodel
+        mv /tmp/camera-{1,2}.cameramodel
+      }
 
-          if [[ $dance = "dance0" ]] {
-              focal="1900,15000,15000"
-              globs=('frame*-cam'${^$(echo 0 2 3)}'.jpg')
-          } else {
-              focal="1900,15000,15000,15000,15000,15000,15000,15000,15000"
-              globs=('frame*-cam'${^$(seq 0 8)}'.jpg')
-          }
+      rm $outdir/camera-[0-9]-cull0-rad$r.cameramodel 2>/dev/null
+      zmv -W '/tmp/camera-[0-9].cameramodel' "$outdir/camera-[0-9]-cull0-rad$r.cameramodel"
 
-          echo '-----------------------'
-          $tooldir/mrcal-calibrate-cameras      \
-            --corners-cache corners.rotated.cull0-rad$r.vnl \
-            --lensmodel $lensmodel              \
-            --focal $focal                      \
-            --object-spacing 0.0588             \
-            --object-width-n 14                 \
-            --out /tmp                          \
-            --imagersize 5120 3840              \
-            $globs
+      for i (`seq 0 8`) {
 
-          if [[ $dance = "dance0" ]] {
-            mv /tmp/camera-{1,2}.cameramodel
-            mv /tmp/camera-{2,3}.cameramodel
-          }
+        [[ -e "$outdir/camera-$i-cull0-rad$r.cameramodel" ]] || continue
 
-          zmv -W '/tmp/camera-[0-9].cameramodel' "$outdir/camera-[0-9]-cull0-rad$r.cameramodel"
+        if ((i==0)) {
+            whatcamera="the MUSE camera"
+        } else {
+            whatcamera="QUAKES camera $i"
+        }
+
+        $tooldir/mrcal-show-projection-uncertainty \
+          --title "Calibrating $whatcamera using the $what model, with the MUSE data culled to 1200 pixels. $dance" \
+          --hardcopy $outdir_plots/uncertainty-$i-$dance-cull0-rad$r-$what.gp \
+          $outdir/camera-$i-cull0-rad$r.cameramodel
       }
     )
   }
 }
+
+lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120
+what=splined
+tooldir=~/projects/mrcal
+
+outdir=calibration-$what
+
+for i (`seq 0 8`) {
+  if ((i==0)) {
+      whatcamera="the MUSE camera"
+  } else {
+      whatcamera="QUAKES camera $i"
+  }
+
+  $tooldir/mrcal-show-projection-diff   \
+    --no-uncertainties                  \
+    --radius 500                        \
+    --hardcopy $outdir_plots/diff-$i-dance12-$what-cull0-rad$r.gp \
+    --title "Cross-validation diff for $whatcamera Dance12. $what solve with cam0 culled at $r pixels" \
+    dance[12]/$outdir/camera-$i-cull0-rad$r.cameramodel
+}
+
+for i (0 2 3) {
+
+  if ((i==0)) {
+      whatcamera="the MUSE camera"
+  } else {
+      whatcamera="QUAKES camera $i"
+  }
+
+  $tooldir/mrcal-show-projection-diff   \
+    --no-uncertainties                  \
+    --radius 500                        \
+    --hardcopy $outdir_plots/diff-$i-dance01-$what-cull0-rad$r.gp \
+    --title "Cross-validation diff for $whatcamera Dance01. $what solve with cam0 culled at $r pixels" \
+    dance[01]/$outdir/camera-$i-cull0-rad$r.cameramodel
+}
 #+end_src
 
+Diffs are still poor: cameras 6 and 7 are the worst. Uncertainties are OK across
+the board, except dance2-camera3. Its diff looks OK, though; could be luck.
+Theory: uncertainties are actually poor, but the splined model I'm using is
+masking that. I try again with a denser splined model. And I don't bother with
+opencv8 anymore
+
+#+begin_src sh
+r=1200
+outdir_plots=/home/dima/uavsar.wiki/2022-09-21--quakes-calibration
+
+lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=52_Ny=44_fov_x_deg=120
+what="splined-52-44-120"
+tooldir=~/projects/mrcal
+outdir=calibration-$what
+
+for dance (dance[012]) {
+  (
+    cd $dance
+
+    mkdir -p $outdir
+
+    if [[ $dance = "dance0" ]] {
+        focal="1900,15000,15000"
+        globs=('frame*-cam'${^$(echo 0 2 3)}'.jpg')
+    } else {
+        focal="1900,15000,15000,15000,15000,15000,15000,15000,15000"
+        globs=('frame*-cam'${^$(seq 0 8)}'.jpg')
+    }
+
+    echo '-----------------------'
+    $tooldir/mrcal-calibrate-cameras      \
+      --corners-cache corners.rotated.cull0-rad$r.vnl \
+      --lensmodel $lensmodel              \
+      --focal $focal                      \
+      --object-spacing 0.0588             \
+      --object-width-n 14                 \
+      --out /tmp                          \
+      --imagersize 5120 3840              \
+      $globs
+
+    if [[ $dance = "dance0" ]] {
+      mv /tmp/camera-{2,3}.cameramodel
+      mv /tmp/camera-{1,2}.cameramodel
+    }
+
+    rm $outdir/camera-[0-9]-cull0-rad$r.cameramodel 2>/dev/null
+    zmv -W '/tmp/camera-[0-9].cameramodel' "$outdir/camera-[0-9]-cull0-rad$r.cameramodel"
+
+    for i (`seq 0 8`) {
+
+      [[ -e "$outdir/camera-$i-cull0-rad$r.cameramodel" ]] || continue
+
+      if ((i==0)) {
+          whatcamera="the MUSE camera"
+      } else {
+          whatcamera="QUAKES camera $i"
+      }
+
+      $tooldir/mrcal-show-projection-uncertainty \
+        --title "Calibrating $whatcamera using the $what model, with the MUSE data culled to 1200 pixels. $dance" \
+        --hardcopy $outdir_plots/uncertainty-$i-$dance-cull0-rad$r-$what.gp \
+        $outdir/camera-$i-cull0-rad$r.cameramodel
+    }
+  )
+}
+
+for i (`seq 0 8`) {
+  if ((i==0)) {
+      whatcamera="the MUSE camera"
+  } else {
+      whatcamera="QUAKES camera $i"
+  }
+
+  $tooldir/mrcal-show-projection-diff   \
+    --no-uncertainties                  \
+    --radius 500                        \
+    --hardcopy $outdir_plots/diff-$i-dance12-$what-cull0-rad$r.gp \
+    --title "Cross-validation diff for $whatcamera Dance12. $what solve with cam0 culled at $r pixels" \
+    dance[12]/$outdir/camera-$i-cull0-rad$r.cameramodel
+}
+
+for i (0 2 3) {
+
+  if ((i==0)) {
+      whatcamera="the MUSE camera"
+  } else {
+      whatcamera="QUAKES camera $i"
+  }
+
+  $tooldir/mrcal-show-projection-diff   \
+    --no-uncertainties                  \
+    --radius 500                        \
+    --hardcopy $outdir_plots/diff-$i-dance01-$what-cull0-rad$r.gp \
+    --title "Cross-validation diff for $whatcamera Dance01. $what solve with cam0 culled at $r pixels" \
+    dance[01]/$outdir/camera-$i-cull0-rad$r.cameramodel
+}
+#+end_src
 
 
 
@@ -497,38 +638,3 @@ Wrote ./camera-0.cameramodel
 Wrote ./camera-1.cameramodel
 Wrote ./camera-2.cameramodel
 #+end_example
-
-
-
-
-
-
-
-
-
-
-
-~/projects/mrcal/mrcal-calibrate-cameras \
-  --corners-cache corners.rotated.vnl \
-  --lensmodel LENSMODEL_OPENCV8 \
-  --focal 1900,15000,15000      \
-  --object-spacing 0.0588       \
-  --object-width-n 14           \
-  --out /tmp                    \
-  --imagersize 5120 3840        \
-  'frame*-cam'${^$(seq 0 8)}'.jpg'
-
- ~/projects/mrcal/mrcal-stereo                     \
-  --az-fov-deg 25 --az0-deg 2    \
-  --el-fov-deg 20 --el0-deg -8   \
-  --pixels-per-deg -4            \
-  --disparity-range 0 150        \
-  --sgbm-p1 600                  \
-  --sgbm-p2 2400                 \
-  --sgbm-uniqueness-ratio 5      \
-  --sgbm-disp12-max-diff 1       \
-  --sgbm-speckle-window-size 200 \
-  --sgbm-speckle-range 2         \
-  --outdir /tmp                  --viz stereo \
-  /mnt/fatty/tmp/camera-[01].cameramodel \
-  frame00001-cam[02].jpg
