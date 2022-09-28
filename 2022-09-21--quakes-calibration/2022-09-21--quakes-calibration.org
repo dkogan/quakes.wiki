@@ -177,57 +177,202 @@ for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_N
 }
 #+end_src
 
-
-I culled observations
+I see poor diffs. So let's step back, and make sure we can calibrate just the
+MUSE camera on its own. I only look at the splined model, and I measure success
+by looking at the cross-validation diff.
 
 #+begin_src sh
-for d (dance1 dance2) {
-  for r (500 650 800 1000) {
-    < $d/corners.rotated.vnl ~/projects/mrcal/mrcal-cull-corners \
-      --cull-rad-off-center $r \
-      --where 2560 2280 \
-      --filename cam0 \
-    > $d/corners.rotated.cull0-rad$r.vnl
+lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120
+outdir_plots=/home/dima/uavsar.wiki/2022-09-21--quakes-calibration
 
-    vnl-join --vnl-sort - -j filename $d/corners.rotated.cull0-rad$r.vnl \
-       <(< $d/corners.rotated.cull0-rad$r.vnl \
-           vnl-filter -p filename --has level \
-         | vnl-uniq -c \
-         | vnl-filter 'count > 20' -p filename ) \
-    | sponge $d/corners.rotated.cull0-rad$r.vnl
-  }
+for noncentral (0 1) {
+
+    if ((noncentral)) {
+      tooldir=~/projects/mrcal-noncentral
+      what="splined-noncentral"
+    } else {
+      tooldir=~/projects/mrcal
+      what="splined"
+    }
+
+    outdir=calibration-monocular-$what
+
+    for dance (dance[12]) {
+      (
+        cd $dance
+        mkdir -p $outdir
+
+        $tooldir/mrcal-calibrate-cameras      \
+          --corners-cache corners.rotated.vnl \
+          --lensmodel $lensmodel              \
+          --focal 1900                      \
+          --object-spacing 0.0588             \
+          --object-width-n 14                 \
+          --out $outdir                       \
+          --imagersize 5120 3840              \
+          'frame*-cam0.jpg'
+
+        $tooldir/mrcal-show-projection-uncertainty \
+          --title "$dance $what" \
+          --hardcopy $outdir_plots/uncertainty-$dance-monocular-$what.gp \
+          $outdir/camera-0.cameramodel
+
+      )
+
+      $tooldir/mrcal-show-projection-diff   \
+        --no-uncertainties                  \
+        --radius 800                        \
+        --hardcopy $outdir_plots/diff-dance12-monocular-$what.gp \
+        --title "Cross-validation diff for the MUSE camera. Monocular $what solve" \
+        dance[12]/$outdir/camera-0.cameramodel
+    }
 }
 #+end_src
 
-And I reoptimize all of these with a central projection
+The cross-validation diffs still aren't great: something still doesn't fit the
+model. Usually the model fits worse and worse as we move outwards. So I cull the
+data away from the center, using a larger and larger cull radius.
 
 #+begin_src sh
-lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120;
-for dance (dance1 dance2) {
-    (
-      cd $dance
-      tooldir=~/projects/mrcal
+lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120
+outdir_plots=/home/dima/uavsar.wiki/2022-09-21--quakes-calibration
 
-      for r (500 650 800 1000) {
+for dance (dance0 dance1 dance2) {
+  for r (500 650 800 1000 1200 1500 1750 2000) {
+    < $dance/corners.rotated.vnl ~/projects/mrcal/mrcal-cull-corners \
+      --cull-rad-off-center $r \
+      --where 2560 2280 \
+      --filename cam0 \
+    > $dance/corners.rotated.cull0-rad$r.vnl
 
-            focal="1900"
-            globs=('frame*-cam0.jpg')
+    vnl-join --vnl-sort - -j filename $dance/corners.rotated.cull0-rad$r.vnl \
+       <(< $dance/corners.rotated.cull0-rad$r.vnl \
+           vnl-filter -p filename --has level \
+         | vnl-uniq -c \
+         | vnl-filter 'count > 40' -p filename ) \
+    | sponge $dance/corners.rotated.cull0-rad$r.vnl
+  }
+}
+
+
+for noncentral (0 1) {
+
+    for r (500 650 800 1000 1200 1500 1750 2000) {
+
+        if ((noncentral)) {
+          tooldir=~/projects/mrcal-noncentral
+          what="splined-noncentral"
+        } else {
+          tooldir=~/projects/mrcal
+          what="splined"
+        }
+
+        outdir=calibration-monocular-$what
+
+        for dance (dance[12]) {
+          (
+            cd $dance
+            mkdir -p $outdir
 
             $tooldir/mrcal-calibrate-cameras      \
               --corners-cache corners.rotated.cull0-rad$r.vnl \
               --lensmodel $lensmodel              \
-              --focal $focal                      \
+              --focal 1900                        \
               --object-spacing 0.0588             \
               --object-width-n 14                 \
               --out /tmp                          \
               --imagersize 5120 3840              \
-              $globs
+              'frame*-cam0.jpg'
 
-            mv /tmp/camera-0.cameramodel /tmp/camera-0-$dance-cull0-rad$r.cameramodel
-      }
-  )
+            mv /tmp/camera-0.cameramodel $outdir/camera-0-cull0-rad$r.cameramodel
+
+            $tooldir/mrcal-show-projection-uncertainty \
+              --title "$dance $what: culling points $r away from the observation centroid" \
+              --hardcopy $outdir_plots/uncertainty-$dance-monocular-$what-cull0-rad$r.gp \
+              $outdir/camera-0-cull0-rad$r.cameramodel
+          )
+        }
+
+        rdiff=$r
+        ((rdiff > 1000)) && rdiff=1000
+
+        $tooldir/mrcal-show-projection-diff   \
+          --no-uncertainties                  \
+          --where 2560 2280 --radius $rdiff                        \
+          --hardcopy $outdir_plots/diff-dance12-monocular-$what-cull0-rad$r.gp \
+          --title "Cross-validation diff for the MUSE camera. Monocular $what solve culled at $r pixels" \
+          dance[12]/$outdir/camera-0-cull0-rad$r.cameramodel
+    }
 }
 #+end_src
+
+Conclusion: MUSE solve isn't fully reliable beyond rad=1200 or /maybe/ 1500
+pixels. I should do the full big solve using the culled-to-1200-pixels MUSE
+images. Is that enough to localize each QUAKES camera in the rig? Let's do the
+9-camera solve with the culled-to-1200-pixels MUSE data
+
+#+begin_src sh
+r=1200
+
+for dance (dance[012]) {
+  for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
+    (
+      cd $dance
+
+      for noncentral (0 1) {
+
+          if ((noncentral)) {
+            [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] || continue
+
+            tooldir=~/projects/mrcal-noncentral
+            what="splined-noncentral"
+          } else {
+            if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
+              what="splined"
+            } else {
+              what="opencv8"
+            }
+
+            tooldir=~/projects/mrcal
+          }
+
+          outdir=calibration-$what
+
+          mkdir -p $outdir
+
+          if [[ $dance = "dance0" ]] {
+              focal="1900,15000,15000"
+              globs=('frame*-cam'${^$(echo 0 2 3)}'.jpg')
+          } else {
+              focal="1900,15000,15000,15000,15000,15000,15000,15000,15000"
+              globs=('frame*-cam'${^$(seq 0 8)}'.jpg')
+          }
+
+          echo '-----------------------'
+          $tooldir/mrcal-calibrate-cameras      \
+            --corners-cache corners.rotated.cull0-rad$r.vnl \
+            --lensmodel $lensmodel              \
+            --focal $focal                      \
+            --object-spacing 0.0588             \
+            --object-width-n 14                 \
+            --out /tmp                          \
+            --imagersize 5120 3840              \
+            $globs
+
+          if [[ $dance = "dance0" ]] {
+            mv /tmp/camera-{1,2}.cameramodel
+            mv /tmp/camera-{2,3}.cameramodel
+          }
+
+          zmv -W '/tmp/camera-[0-9].cameramodel' "$outdir/camera-[0-9]-cull0-rad$r.cameramodel"
+      }
+    )
+  }
+}
+#+end_src
+
+
+
 
 #+begin_example
 
