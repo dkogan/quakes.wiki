@@ -338,6 +338,38 @@ projection uncertainties suggest this?
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance1-joint-splined.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance2-joint-splined.png]]
 
+Nope. All the uncertainties look OK, except for camera3-dance2. This suggests a
+model error /or/ something not being right in the solve. Let's back up, and look
+at monocular solutions of QUAKES cameras only. Cross-validation diffs:
+
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-1-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-2-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-3-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-4-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-5-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-6-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-7-dance12-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-8-dance12-monocular-splined-narrow.png]]
+
+Uncertainties:
+
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-1-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-1-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-2-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-2-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-3-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-3-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-4-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-4-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-5-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-5-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-6-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-6-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-7-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-7-dance2-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance1-monocular-splined-narrow.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance2-monocular-splined-narrow.png]]
+
 
 I see poor diffs. So let's step back, and make sure we can calibrate just the
 MUSE camera on its own. I only look at the splined model, and I measure success
