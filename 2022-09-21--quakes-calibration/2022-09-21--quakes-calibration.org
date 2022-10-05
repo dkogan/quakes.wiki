@@ -58,8 +58,11 @@ And I calibrate. I process each dance separately. I try these projection models
 1. =LENSMODEL_OPENCV5= (only with monocular solves; the MUSE camera will /not/
    fit at all)
 2. =LENSMODEL_OPENCV8=
-3. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120=
-4. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120= noncentral
+3. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=16_Ny=12_fov_x_deg=25= (only with
+   monocular solves; too narrow for the MUSE camera)
+4. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120=
+   (wide-enough to cover the MUSE camera)
+5. =LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120= noncentral
 
 From experience with MUSE, the splined model should fit the MUSE lens well, with
 a noncentral projection helping somewhat. Here I don't have MUSE observations at
@@ -149,17 +152,25 @@ for dance (dance{0,1,2}) {
 }
 
 for dance (dance{0,1,2}) {
-  for lensmodel (LENSMODEL_OPENCV5 LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
+  for lensmodel (LENSMODEL_OPENCV5 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=16_Ny=12_fov_x_deg=25 LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
       for noncentral (0 1) {
 
           if ((noncentral)) {
             [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] || continue
 
             tooldir=~/projects/mrcal-noncentral
-            what="splined-noncentral"
+            if [[ $lensmodel =~ '.*fov_x_deg=25$' ]] {
+                what="splined-narrow-noncentral"
+            } else {
+                what="splined-noncentral"
+            }
           } else {
             if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
-              what="splined"
+              if [[ $lensmodel =~ '.*fov_x_deg=25$' ]] {
+                  what="splined-narrow"
+              } else {
+                  what="splined"
+              }
             } elif [[ $lensmodel =~ "^LENSMODEL_OPENCV8" ]] {
               what="opencv8"
             } else {
@@ -179,6 +190,7 @@ for dance (dance{0,1,2}) {
 
           for i_sequential (`seq 0 $(($#globs-1))`) {
             if ((i_sequential == 0)) {
+                   [[ $what =~ "narrow" ]] && continue;
                    focal=1900;
             } else {
                    focal=15000;
@@ -231,19 +243,29 @@ outdir_plots=/mnt/nvm/2022-09-21--quakes-calibration/plots
 datadir=/mnt/nvm/2022-09-21--quakes-calibration
 outdir=$datadir/results
 
-for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
+for lensmodel (LENSMODEL_OPENCV5 LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=16_Ny=12_fov_x_deg=25 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120) {
     for noncentral (0 1) {
         
       if ((noncentral)) {
         [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] || continue
 
         tooldir=~/projects/mrcal-noncentral
-        what="splined-noncentral"
+        if [[ $lensmodel =~ '.*fov_x_deg=25$' ]] {
+            what="splined-narrow-noncentral"
+        } else {
+            what="splined-noncentral"
+        }
       } else {
         if [[ $lensmodel =~ "^LENSMODEL_SPLINED" ]] {
-          what="splined"
-        } else {
+          if [[ $lensmodel =~ '.*fov_x_deg=25$' ]] {
+              what="splined-narrow"
+          } else {
+              what="splined"
+          }
+        } elif [[ $lensmodel =~ "^LENSMODEL_OPENCV8" ]] {
           what="opencv8"
+        } else {
+          what="opencv5"
         }
 
         tooldir=~/projects/mrcal
@@ -258,6 +280,7 @@ for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_N
            }
 
         for jm (joint monocular) {
+          [[ -e $outdir/camera-$i-dance1-$jm-$what.cameramodel ]] || continue
           $tooldir/mrcal-show-projection-diff   \
             --no-uncertainties                  \
             --radius 500                        \
@@ -271,7 +294,8 @@ for lensmodel (LENSMODEL_OPENCV8 LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_N
 }
 #+end_src
 
-I look at the central splined model solved jointly:
+In a perfect world we can use the joint solves directly. So let's look at the
+joint central splined model solves:
 
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-0-dance12-joint-splined.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-1-dance12-joint-splined.png]]
@@ -283,7 +307,36 @@ I look at the central splined model solved jointly:
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-7-dance12-joint-splined.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-8-dance12-joint-splined.png]]
 
+This is OK, but not amazing.
 
+First off, we see a small bias in the MUSE camera (first diff) I could eliminate
+this by [[*Improving the fit on the MUSE camera][culling out the MUSE-camera data at the edges]], with no improvement on
+the QUAKES data stability.
+
+Second, I checked if a [[*Using a dense spline for the QUAKES cameras in the joint solves][too-sparse spline density is overstating our uncertainty]].
+It is not.
+
+Alright. So all the cameras look OK, except for cameras 6 and 7. Do the
+projection uncertainties suggest this?
+
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-0-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-0-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-1-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-1-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-2-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-2-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-3-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-3-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-4-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-4-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-5-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-5-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-6-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-6-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-7-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-7-dance2-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance1-joint-splined.png]]
+[[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance2-joint-splined.png]]
 
 
 I see poor diffs. So let's step back, and make sure we can calibrate just the
@@ -291,8 +344,182 @@ MUSE camera on its own. I only look at the splined model, and I measure success
 by looking at the cross-validation diff.
 
 The cross-validation diffs still aren't great: something still doesn't fit the
-model. Usually the model fits worse and worse as we move outwards. So I cull the
-data away from the center, using a larger and larger cull radius.
+model. Usually the model fits worse and worse as we move outwards.
+
+
+
+I run monocular calibrations with /only/ the questionable cameras: 3,6,7. I use
+OPENCV5 (since this should likely fit well) and a not-super-dense splined
+model with a narrow FOV.
+
+Dance 2 camera 3 /does/ have a poor uncertainty, but other cameras do too: dance
+1 camera 6.
+
+So the uncertainties say:
+
+- Intrinsics of cameras 3,6 are unreliable. Uncertainties tell us which dance is
+  the good one. The cross-validation diffs should say that 3,6 are bad and that
+  7 is good.
+
+- Diffs (splined) say that 6 is bad
+- Diffs (opencv5) say that 3 is bad
+
+This is more or less consistent: dance2camera3 and dance1camera6 are poorly
+covered, and have high uncertainties
+
+
+Misc notes:
+
+- Camera 3 uncertainty is high because its overlapping-with-cam0 observations
+  are outside of my 1200 pixel zone?
+
+- Where are cameras 6,7? Are they the ones sandwiching the MUSE camera by
+  chance? No. Those are cameras 4,8.
+
+- Are the poor camera 6,7 results due to the culling in some way? No. The
+  no-cull diffs are qualitatively similar.
+
+- Is the cam3 uncertainty different after culling?
+
+
+
+
+
+
+I should try to do a calibration with ONLY camera0, camera3
+
+#+begin_example
+
+
+## initial solve: geometry only
+## RMS error: 0.5272904249821481
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+mrcal.c(5351): Threw out some outliers (have a total of 1880 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 2563 now); going again
+## final, full optimization
+mrcal.c(5351): Threw out some outliers (have a total of 2952 now); going again
+## RMS error: 0.12362960230017361
+RMS reprojection error: 0.1 pixels
+Worst residual (by measurement): 0.7 pixels
+Noutliers: 2952 out of 349468 total points: 0.8% of the data
+calobject_warp = [-0.00026995 -0.00029117]
+
+Wrote /tmp/camera-0.cameramodel
+Wrote /tmp/camera-1.cameramodel
+Wrote /tmp/camera-2.cameramodel
+Wrote /tmp/camera-3.cameramodel
+Wrote /tmp/camera-4.cameramodel
+Wrote /tmp/camera-5.cameramodel
+Wrote /tmp/camera-6.cameramodel
+Wrote /tmp/camera-7.cameramodel
+Wrote /tmp/camera-8.cameramodel
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance1$ cd ../dance2
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000,15000,15000,15000,15000,15000,15000      \
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --out /tmp                    \
+  --imagersize 5120 3840        \
+  'frame*-cam'${^$(seq 0 8)}'.jpg'
+## initial solve: geometry only
+## RMS error: 0.9984202853634632
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+mrcal.c(5351): Threw out some outliers (have a total of 2227 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 2996 now); going again
+## final, full optimization
+mrcal.c(5351): Threw out some outliers (have a total of 3436 now); going again
+## RMS error: 0.13044925064607504
+RMS reprojection error: 0.1 pixels
+Worst residual (by measurement): 0.8 pixels
+Noutliers: 3436 out of 389844 total points: 0.9% of the data
+calobject_warp = [-0.00029611 -0.00023468]
+
+^Z
+zsh: suspended  ~/projects/mrcal/mrcal-calibrate-cameras --corners-cache corners.rotated.vnl 
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ mv /tmp/camera-* ../dance1
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ fg
+[1]  + continued  ~/projects/mrcal/mrcal-calibrate-cameras --corners-cache corners.rotated.vnl 
+Wrote /tmp/camera-0.cameramodel
+Wrote /tmp/camera-1.cameramodel
+Wrote /tmp/camera-2.cameramodel
+Wrote /tmp/camera-3.cameramodel
+Wrote /tmp/camera-4.cameramodel
+Wrote /tmp/camera-5.cameramodel
+Wrote /tmp/camera-6.cameramodel
+Wrote /tmp/camera-7.cameramodel
+Wrote /tmp/camera-8.cameramodel
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ mv /tmp/camera-* .        
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ cd ../dance0
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$                                           
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000      \                                    
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --imagersize 5120 3840        \
+  'frame*-cam'{0,2,3}'.jpg'       
+## initial solve: geometry only
+## RMS error: 1.4380058930952353
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+
+
+
+
+
+
+
+
+
+
+
+dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$ ~/projects/mrcal/mrcal-calibrate-cameras \
+  --corners-cache corners.rotated.vnl \
+  --lensmodel LENSMODEL_OPENCV8 \
+  --focal 1900,15000,15000      \                                    
+  --object-spacing 0.0588       \
+  --object-width-n 14           \
+  --imagersize 5120 3840        \
+  'frame*-cam'{0,2,3}'.jpg'       
+## initial solve: geometry only
+## RMS error: 1.4380058930952353
+
+## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
+=================== optimizing everything except board warp from seeded intrinsics
+mrcal.c(5351): Threw out some outliers (have a total of 785 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 1070 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 1152 now); going again
+mrcal.c(5351): Threw out some outliers (have a total of 1172 now); going again
+mrcal.c(5407): WARNING: regularization ratio for lens distortion exceeds 1%. Is the scale factor too high? Ratio = 97.810/4878.491 = 0.020
+## final, full optimization
+mrcal.c(5407): WARNING: regularization ratio for lens distortion exceeds 1%. Is the scale factor too high? Ratio = 99.289/4656.518 = 0.021
+## RMS error: 0.13730645028131708
+RMS reprojection error: 0.1 pixels
+Worst residual (by measurement): 0.8 pixels
+Noutliers: 1172 out of 123480 total points: 0.9% of the data
+calobject_warp = [-0.00026788 -0.00021637]
+
+Wrote ./camera-0.cameramodel
+Wrote ./camera-1.cameramodel
+Wrote ./camera-2.cameramodel
+#+end_example
+
+* Extra experiments
+** Improving the fit on the MUSE camera
+I ran some experiments to cull the MUSE data on the edges, in order to fit the
+model better. I ended up with a more-or-less perfect cross-validation diff for
+the MUSE camera, but this didn't improve the performance of the QUAKES camera
+data.
+
+So I cull the data away from the center, using a larger and larger cull radius.
 
 #+begin_src sh
 lensmodel=LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=26_Ny=22_fov_x_deg=120
@@ -478,9 +705,14 @@ for i (0 2 3) {
 
 Diffs are still poor: cameras 6 and 7 are the worst. Uncertainties are OK across
 the board, except dance2-camera3. Its diff looks OK, though; could be luck.
+
+** Using a dense spline for the QUAKES cameras in the joint solves
+
 Theory: uncertainties are actually poor, but the splined model I'm using is
-masking that. I try again with a denser splined model. And I don't bother with
-opencv8 anymore
+masking that. I tried a denser spline, and the conclusion was that this isn't
+the issue either
+
+I try again with a denser splined model. And I don't bother with opencv8 anymore
 
 #+begin_src sh
 r=1200
@@ -589,166 +821,3 @@ questions:
    nothing to do with spline density or culling: all the solves display these
    issues
 
-I run monocular calibrations with /only/ the questionable cameras: 3,6,7. I use
-OPENCV5 (since this should likely fit well) and a not-super-dense splined
-model with a narrow FOV.
-
-Dance 2 camera 3 /does/ have a poor uncertainty, but other cameras do too: dance
-1 camera 6.
-
-So the uncertainties say:
-
-- Intrinsics of cameras 3,6 are unreliable. Uncertainties tell us which dance is
-  the good one. The cross-validation diffs should say that 3,6 are bad and that
-  7 is good.
-
-- Diffs (splined) say that 6 is bad
-- Diffs (opencv5) say that 3 is bad
-
-This is more or less consistent: dance2camera3 and dance1camera6 are poorly
-covered, and have high uncertainties
-
-
-Misc notes:
-
-- Camera 3 uncertainty is high because its overlapping-with-cam0 observations
-  are outside of my 1200 pixel zone?
-
-- Where are cameras 6,7? Are they the ones sandwiching the MUSE camera by
-  chance? No. Those are cameras 4,8.
-
-- Are the poor camera 6,7 results due to the culling in some way? No. The
-  no-cull diffs are qualitatively similar.
-
-- Is the cam3 uncertainty different after culling?
-
-
-
-
-
-
-I should try to do a calibration with ONLY camera0, camera3
-
-#+begin_example
-
-
-## initial solve: geometry only
-## RMS error: 0.5272904249821481
-
-## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
-=================== optimizing everything except board warp from seeded intrinsics
-mrcal.c(5351): Threw out some outliers (have a total of 1880 now); going again
-mrcal.c(5351): Threw out some outliers (have a total of 2563 now); going again
-## final, full optimization
-mrcal.c(5351): Threw out some outliers (have a total of 2952 now); going again
-## RMS error: 0.12362960230017361
-RMS reprojection error: 0.1 pixels
-Worst residual (by measurement): 0.7 pixels
-Noutliers: 2952 out of 349468 total points: 0.8% of the data
-calobject_warp = [-0.00026995 -0.00029117]
-
-Wrote /tmp/camera-0.cameramodel
-Wrote /tmp/camera-1.cameramodel
-Wrote /tmp/camera-2.cameramodel
-Wrote /tmp/camera-3.cameramodel
-Wrote /tmp/camera-4.cameramodel
-Wrote /tmp/camera-5.cameramodel
-Wrote /tmp/camera-6.cameramodel
-Wrote /tmp/camera-7.cameramodel
-Wrote /tmp/camera-8.cameramodel
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance1$ cd ../dance2
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ ~/projects/mrcal/mrcal-calibrate-cameras \
-  --corners-cache corners.rotated.vnl \
-  --lensmodel LENSMODEL_OPENCV8 \
-  --focal 1900,15000,15000,15000,15000,15000,15000,15000,15000      \
-  --object-spacing 0.0588       \
-  --object-width-n 14           \
-  --out /tmp                    \
-  --imagersize 5120 3840        \
-  'frame*-cam'${^$(seq 0 8)}'.jpg'
-## initial solve: geometry only
-## RMS error: 0.9984202853634632
-
-## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
-=================== optimizing everything except board warp from seeded intrinsics
-mrcal.c(5351): Threw out some outliers (have a total of 2227 now); going again
-mrcal.c(5351): Threw out some outliers (have a total of 2996 now); going again
-## final, full optimization
-mrcal.c(5351): Threw out some outliers (have a total of 3436 now); going again
-## RMS error: 0.13044925064607504
-RMS reprojection error: 0.1 pixels
-Worst residual (by measurement): 0.8 pixels
-Noutliers: 3436 out of 389844 total points: 0.9% of the data
-calobject_warp = [-0.00029611 -0.00023468]
-
-^Z
-zsh: suspended  ~/projects/mrcal/mrcal-calibrate-cameras --corners-cache corners.rotated.vnl 
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ mv /tmp/camera-* ../dance1
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ fg
-[1]  + continued  ~/projects/mrcal/mrcal-calibrate-cameras --corners-cache corners.rotated.vnl 
-Wrote /tmp/camera-0.cameramodel
-Wrote /tmp/camera-1.cameramodel
-Wrote /tmp/camera-2.cameramodel
-Wrote /tmp/camera-3.cameramodel
-Wrote /tmp/camera-4.cameramodel
-Wrote /tmp/camera-5.cameramodel
-Wrote /tmp/camera-6.cameramodel
-Wrote /tmp/camera-7.cameramodel
-Wrote /tmp/camera-8.cameramodel
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ mv /tmp/camera-* .        
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance2$ cd ../dance0
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$                                           
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$ ~/projects/mrcal/mrcal-calibrate-cameras \
-  --corners-cache corners.rotated.vnl \
-  --lensmodel LENSMODEL_OPENCV8 \
-  --focal 1900,15000,15000      \                                    
-  --object-spacing 0.0588       \
-  --object-width-n 14           \
-  --imagersize 5120 3840        \
-  'frame*-cam'{0,2,3}'.jpg'       
-## initial solve: geometry only
-## RMS error: 1.4380058930952353
-
-## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
-=================== optimizing everything except board warp from seeded intrinsics
-
-
-
-
-
-
-
-
-
-
-
-dima@fatty:/mnt/nvm/2022-09-21--quakes-calibration/dance0$ ~/projects/mrcal/mrcal-calibrate-cameras \
-  --corners-cache corners.rotated.vnl \
-  --lensmodel LENSMODEL_OPENCV8 \
-  --focal 1900,15000,15000      \                                    
-  --object-spacing 0.0588       \
-  --object-width-n 14           \
-  --imagersize 5120 3840        \
-  'frame*-cam'{0,2,3}'.jpg'       
-## initial solve: geometry only
-## RMS error: 1.4380058930952353
-
-## initial solve: geometry and LENSMODEL_STEREOGRAPHIC core only
-=================== optimizing everything except board warp from seeded intrinsics
-mrcal.c(5351): Threw out some outliers (have a total of 785 now); going again
-mrcal.c(5351): Threw out some outliers (have a total of 1070 now); going again
-mrcal.c(5351): Threw out some outliers (have a total of 1152 now); going again
-mrcal.c(5351): Threw out some outliers (have a total of 1172 now); going again
-mrcal.c(5407): WARNING: regularization ratio for lens distortion exceeds 1%. Is the scale factor too high? Ratio = 97.810/4878.491 = 0.020
-## final, full optimization
-mrcal.c(5407): WARNING: regularization ratio for lens distortion exceeds 1%. Is the scale factor too high? Ratio = 99.289/4656.518 = 0.021
-## RMS error: 0.13730645028131708
-RMS reprojection error: 0.1 pixels
-Worst residual (by measurement): 0.8 pixels
-Noutliers: 1172 out of 123480 total points: 0.9% of the data
-calobject_warp = [-0.00026788 -0.00021637]
-
-Wrote ./camera-0.cameramodel
-Wrote ./camera-1.cameramodel
-Wrote ./camera-2.cameramodel
-#+end_example
