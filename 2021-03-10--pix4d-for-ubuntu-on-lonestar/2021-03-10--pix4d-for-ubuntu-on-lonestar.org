@@ -16,12 +16,15 @@ Subject: Pix4d engine debian obstacle
 Date: Mon 08 Mar 2021 10:04:31 AM PST
 #+end_example
 
-- [[https://prod-pix4d-lib-public.s3.amazonaws.com/engine/1.4.2/python3-pix4dengine_1.4.2_amd64.deb][Pix4D engine 1.4.2]]
+- [[https://prod-pix4d-lib-public.s3.amazonaws.com/engine/1.4.2/python3-pix4dengine_1.4.2_amd64.deb][Pix4D engine 1.4.2]] (noted in Jay's email)
+- [[https://prod-pix4d-lib-public.s3.amazonaws.com/engine/1.4.3/python3-pix4dengine_1.4.3_amd64.deb][Pix4D engine 1.4.3]] (appears to also be available on the website)
 - [[https://prod-pix4d-lib-public.s3.amazonaws.com/engine_modules/python3-automarking_0.6.3_amd64.deb][AutoGCP 0.6.3]]
 
 Pix4D instructions:
 
 https://developer.pix4d.com/server/1.4.2/release_notes.html
+
+https://developer.pix4d.com/server/1.4.3/release_notes.html
 
 Note that the instruction url is versioned, and should match the version of the
 Pix4D package above.
@@ -33,25 +36,13 @@ So far I have only touched the "Pix4D engine" package.
 This section describes how to do the thing. For details about the issues and the
 solutions, see the "Discussion" section.
 
-Everywhere in this document I assume we have these environment variables
-defined:
-
-#+begin_src sh
-export H=$HOME
-export C=$H/bionic-amd64
-export PIX4D=$H/pix4d
-#+end_src
-
-This is in my =~.zshenv=. =$C= is the Ubuntu install and =$PIX4D= is the root of
-the Pix4D packages.
-
 I have a small 10-image problem and a normal pix4d processing script in
-=$HOME/SV20190709/pix4d.py=.
+=$WORK/SV20190709/pix4d.py=.
 
-I run this script using the fancy =~dkogan/pix4d/run= session setup wrapper:
+I run this script using the fancy =~dkogan/runpix4d= session setup wrapper:
 
 #+begin_example
-dkogan@nid00013:~/pix4d$ zsh -f $PIX4D/run SV20190709/pix4d.py --workdir /tmp --images /home1/08078/dkogan/SV20190709/Flight-N/ xxx
+dkogan@nid00013:~$ ./runpix4d $WORK/SV20190709/pix4d.py --workdir $SCRATCH --images $WORK/SV20190709/Flight-N/ xxx
 
 setNativeLocks failed: "Unknown error 524"
 Warning: Updating namespace URI for Camera from http://pix4d.com/camera/1.0/ to https://support.pix4d.com/hc/en-us/articles/205732309-EXIF-and-XMP-tag-information-read-by-Pix4D-Desktop/
@@ -75,6 +66,11 @@ on Lonestar5 only; not Frontera). Resulting report looks good, I think:
 [[http://fatty.jpl.nasa.gov/test-10images-project/1_initial/report/html/]]
 
 * Discussion
+** Lonestar5
+Initially we needed to do this on Lonestar5. This has an older-than-the-target
+distro, so we needed a newer libc, which required lots of messing with the
+loader and =patchelf=.
+
 We can't just install the packages because
 
 - We're sitting on the wrong distro. If we had sources, we would target the
@@ -197,8 +193,7 @@ and =~dkogan/set-loader=:
 
 #+begin_src sh
 #!/bin/bash
-export H=$HOME
-export C=$H/bionic-amd64
+export C=$HOME/bionic-amd64
 export LOADER=$C/lib/x86_64-linux-gnu/ld-2.27.so
 
 cp $1 $1.backup
@@ -279,9 +274,9 @@ The resulting script that wraps up all the hackery lives in =~dkogan/pix4d/run=:
 #!/bin/zsh
 
 export H=~dkogan
-export C=$H/bionic-amd64
-export PIX4D=$H/pix4d
-export PYTHONPATH=$PIX4D/usr/local/lib/python3.6/dist-packages
+export C=$HOME/bionic-amd64
+export PIX4D=$HOME/pix4d
+export PYTHONPATH=$C/usr/local/lib/python3.6/dist-packages
 
 
 # needed to manually resolve the /etc/alternative links
@@ -289,7 +284,7 @@ export ALTERNATIVES=$C/usr/lib/x86_64-linux-gnu/blas/libblas.so.3:$C/usr/lib/x86
 
 # needed to pick up their shipped libraries, such as their qt5, which is newer
 # than what the distro ships
-LOCALLIBDIR=$PIX4D/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib
+LOCALLIBDIR=$C/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib
 
 export LD_LIBRARY_PATH=$LOCALLIBDIR:$C/lib:$C/lib/x86_64-linux-gnu:$C/usr/lib:$C/usr/lib/x86_64-linux-gnu:$C/lib64
 export PATH=$C/bin:$C/usr/bin
@@ -306,23 +301,98 @@ unset OMP_NUM_THREADS
 $C/usr/bin/python3.6 $*
 #+end_src
 
+** Lonestar6
+Lonestar5 is now gone, and we're using Lonestar6. This uses a newer distro
+(Rocky Linux 8.4), which has a libc /newer/ than Ubuntu/bionic. This makes the
+loader and =patchelf= tricks unnecessary, which results in a much simpler
+process.
+
+First I created a fresh Ubuntu/bionic install. I did this on fatty because it
+requires root, and copied it over:
+
+#+begin_src sh
+debootstrap --arch amd64 bionic bionic-amd64
+sudo chown -R dima:dima bionic-amd64
+rsync -av bionic-amd64 ls6:
+#+end_src
+
+On ls6 I edited the APT sources to include universe and multiverse. The
+=$HOME/bionic-amd64/etc/apt/sources.list= file should look like this:
+
+#+begin_example
+deb http://archive.ubuntu.com/ubuntu bionic main universe multiverse
+#+end_example
+
+Then I downloaded the =proot= tool on ls6:
+
+#+begin_src sh
+curl -LO https://proot.gitlab.io/proot/bin/proot
+chmod ug+x proot
+#+end_src
+
+Then I ran =proot=, and installed stuff:
+
+#+begin_src sh
+LD_PRELOAD='' PATH=/bin:/usr/bin:/sbin:/usr/sbin PROOT_NO_SECCOMP=1 ./proot -b pix4d-packages -b pix4d -S bionic-amd64 /bin/bash
+
+# Install pix4d. This will barf about dependencies
+dpkg -i pix4d-packages/python3-pix4dengine_1.4.3_amd64.deb 
+
+# Install the dependencies, finish install of pix4d
+apt install -f
+
+# Install other stuff
+apt install python3-pyproj
+
+# I also install python3-numpysane. This was a backport package I built
+#+end_src
+
+And I did the SSL thing described below:
+
+#+begin_src sh
+ls -l $C/etc/ssl/certs/*.pem | sed 's/.*-> //g; s_^_/home1/08078/dkogan/bionic-amd64_g' | sort | uniq | xargs cat > $HOME/allssl.crt
+#+end_src
+
+And that's it! The currently =$HOME/runpix4d= script looks like this:
+
+#+begin_src sh
+#!/bin/zsh
+
+C=$HOME/bionic-amd64
+
+PYTHONPATH=$C/usr/local/lib/python3.6/dist-packages
+
+PATH=$C/usr/bin:$C/bin:$PATH
+
+LD_LIBRARY_PATH=$C/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib/:$LD_LIBRARY_PATH:$C/usr/lib/x86_64-linux-gnu/blas:$C/usr/lib/x86_64-linux-gnu/lapack:$C/usr/lib/x86_64-linux-gnu:$C/usr/lib/:$C/lib
+
+export SSL_CERT_FILE=$HOME/allssl.crt
+
+# Lonestar was hardcoding this, which was dramatically slowing down pix4d. The
+# biggest effect was the "Generate DSM" step, which ended up 10x slower
+unset OMP_NUM_THREADS
+export OMP_NUM_THREADS
+
+python3 $*
+#+end_src
+
 * Update on <2021-06-15 Tue>: frontera and SSL
 Lonestar5 died, and we need to move to Frontera. This is using CentOS something
 instead of SuSE something. Trying the same set of tools, I see a new problem: we
 can't connect to the license server because it uses SSL, and our distro doesn't
 have the right certs. I want it to look in the bionic paths for the certs, but
 there's no obvious way to do that. Instead, I package all the certs from bionic
-into a file on disk, and set an environment variable (in =$PIX4D/run=) to use
+into a file on disk, and set an environment variable (in =~/pix4drun=) to use
 it:
 
 #+begin_src sh
-ls -l $C/etc/ssl/certs/*.pem | sed 's/.*-> //g; s_^_/home1/08078/dkogan/bionic-amd64_g' | sort | uniq | xargs cat > $H/allssl.crt
+ls -l $C/etc/ssl/certs/*.pem | sed 's/.*-> //g; s_^_/home1/08078/dkogan/bionic-amd64_g' | sort | uniq | xargs cat > $HOME/allssl.crt
 #+end_src
 
 And in =run= I have
 
 #+begin_src sh
-export SSL_CERT_FILE=$H/allssl.crt
+export SSL_CERT_FILE=$HOME/allssl.crt
 #+end_src
 
 * setNativeLocks failed: "Unknown error 524"
@@ -375,3 +445,4 @@ have lockfiles; or something. =strace= tells me this:
 So yeah, that's exactly it. This =flock()= works on the login node, by the way.
 We now understand the issue, and if it turns out to actually be an issue, we
 know how to work on it
+
