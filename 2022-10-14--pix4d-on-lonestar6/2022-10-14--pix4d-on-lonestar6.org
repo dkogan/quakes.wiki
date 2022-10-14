@@ -20,9 +20,34 @@ This processing reduction is required for the "calibration" stage of the
 processing, but is likely detrimental to the later stages, so I study the
 effects separately.
 
-I'm using a =runpix4d= wrapper script that sets =OMP_NUM_THREADS=128=. Tweaking
-this value doesn't have an obvious effect on the calibration stage, so I leave
-it alone. Presumably this part of the code isn't using OpenMP.
+I'm using a =runpix4d= wrapper script that sets =OMP_NUM_THREADS=128=. The baseline script:
+
+#+begin_src sh
+#!/bin/zsh
+
+C=$HOME/bionic-amd64
+
+PYTHONPATH=$C/usr/local/lib/python3.6/dist-packages
+
+PATH=$C/usr/bin:$C/bin:$PATH
+
+### I use the chroot as much as possible; system for the libc, loader, core bits
+LD_PRELOAD=/lib64/libc.so.6:/lib64/libm.so.6:/lib64/libdl.so.2:/lib64/libpthread.so.0:/lib64/librt.so.1:/lib64/libgomp.so.1
+export LD_PRELOAD
+LD_LIBRARY_PATH=$C/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib/:$C/usr/lib/x86_64-linux-gnu/blas:$C/usr/lib/x86_64-linux-gnu/lapack:$C/usr/lib/x86_64-linux-gnu:$C/lib/x86_64-linux-gnu/:$C/usr/lib/:$C/lib
+
+export SSL_CERT_FILE=$HOME/allssl.crt
+
+# Lonestar was hardcoding this, which was dramatically slowing down pix4d. The
+# biggest effect was the "Generate DSM" step, which ended up 10x slower
+OMP_NUM_THREADS=128
+export OMP_NUM_THREADS
+
+$C/usr/bin/python3.6 $*
+#+end_src
+
+Tweaking this value doesn't have an obvious effect on the calibration stage, so
+I leave it alone. Presumably this part of the code isn't using OpenMP.
 
 I'm reducing the available CPU cores with the =taskset= tool, and I measured the
 runtime for the *calibration stage* looking at a *reduced 5-image problem* from
@@ -101,6 +126,33 @@ for N (32 64 100 128) {
 }
 #+end_src
 
+*** OMP_NUM_THREADS = 32
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        142 |
+|               64 |        127 |
+|              100 |        151 |
+|              128 |        150 |
+
+*** OMP_NUM_THREADS = 64
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        140 |
+|               64 |        128 |
+|              100 |        159 |
+|              128 |        150 |
+
+*** OMP_NUM_THREADS = 100
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        141 |
+|               64 |        127 |
+|              100 |        150 |
+|              128 |        166 |
+
 *** OMP_NUM_THREADS = 128
 
 | Ncores (taskset) | Time (sec) |
@@ -108,8 +160,88 @@ for N (32 64 100 128) {
 |               32 |        142 |
 |               64 |        128 |
 |              100 |        161 |
-|              128 |            |
+|              128 |        151 |
+
+*** OMP_NUM_THREADS unset (I think this means "use *all* the cores we have")
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        140 |
+|               64 |        127 |
+|              100 |        153 |
+|              128 |        155 |
+
+*** Conclusion
+It appears that the sweet spot here is to set the CPU affinity to use 64 cores:
+=taskset -c 0-63=. This is /irregardless/ of the =OMP_NUM_THREADS= environment
+variable.
 
 ** Ortho stage
 
+#+begin_src sh
+for N (32 64 100 128) {
+    rm -rf /tmp/testjob* >& /dev/null;
+    cp -r $SCRATCH/44images-densedone/testjob* /tmp;
+    echo "======= $N";
+    time taskset -c 0-$((N-1)) $HOME/runpix4d $WORK/SV20190709/pix4d.py --workdir /tmp --images $WORK/SV20190709/Flight-N --only ortho --reprocess testjob >& /dev/null
+}
+#+end_src
 
+
+*** OMP_NUM_THREADS = 32
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        227 |
+|               64 |            |
+|              100 |            |
+|              128 |            |
+
+*** OMP_NUM_THREADS = 64
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        228 |
+|               64 |        191 |
+|              100 |        192 |
+|              128 |        189 |
+
+*** OMP_NUM_THREADS = 100
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        227 |
+|               64 |        190 |
+|              100 |        190 |
+|              128 |        186 |
+
+*** OMP_NUM_THREADS = 128
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        229 |
+|               64 |        189 |
+|              100 |        188 |
+|              128 |        182 |
+
+*** OMP_NUM_THREADS unset (I think this means "use *all* the cores we have")
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        226 |
+|               64 |        189 |
+|              100 |        187 |
+|              128 |        182 |
+
+*** Conclusion
+Very similar to the dense stage: we should set the cpu affinity to 64 cores, and
+=OMP_NUM_THREADS= doesn't matter.
+
+* Grand conclusion
+Fortunately, the optimal settings for all 3 stages are the same, so we can do
+the same thing for all of the processing:
+
+- Set the CPU affinity to use only 64 cores: =taskset -c 0-63=
+- Tell OpenMP to use everything that's available: =unset OMP_NUM_THREADS=
+
+I'm now encoding these settings into =runpix4d=
