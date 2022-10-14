@@ -193,9 +193,9 @@ for N (32 64 100 128) {
 | Ncores (taskset) | Time (sec) |
 |------------------+------------|
 |               32 |        227 |
-|               64 |            |
-|              100 |            |
-|              128 |            |
+|               64 |        206 |
+|              100 |        213 |
+|              128 |        206 |
 
 *** OMP_NUM_THREADS = 64
 
@@ -235,7 +235,12 @@ for N (32 64 100 128) {
 
 *** Conclusion
 Very similar to the dense stage: we should set the cpu affinity to 64 cores, and
-=OMP_NUM_THREADS= doesn't matter.
+=OMP_NUM_THREADS= mostly doesn't matter. Mostly.
+
+Here is looks like this computation /is/ somewhat controlled by OpenMP: limiting
+=OMP_NUM_THREADS= to 32 threads keeps us slower, even when the CPU affinity
+allows more threads to run. I just unset =OMP_NUM_THREADS= entirely, so OpenMP
+can use all the resources that are available.
 
 * Grand conclusion
 Fortunately, the optimal settings for all 3 stages are the same, so we can do
@@ -244,4 +249,31 @@ the same thing for all of the processing:
 - Set the CPU affinity to use only 64 cores: =taskset -c 0-63=
 - Tell OpenMP to use everything that's available: =unset OMP_NUM_THREADS=
 
-I'm now encoding these settings into =runpix4d=
+I'm now encoding these settings into =runpix4d=. Resulting script:
+
+#+begin_src sh
+#!/bin/zsh
+
+C=$HOME/bionic-amd64
+
+PYTHONPATH=$C/usr/local/lib/python3.6/dist-packages
+
+PATH=$C/usr/bin:$C/bin:$PATH
+
+### I use the chroot as much as possible; system for the libc, loader, core bits
+LD_PRELOAD=/lib64/libc.so.6:/lib64/libm.so.6:/lib64/libdl.so.2:/lib64/libpthread.so.0:/lib64/librt.so.1:/lib64/libgomp.so.1
+export LD_PRELOAD
+LD_LIBRARY_PATH=$C/usr/local/lib/python3.6/dist-packages/pix4dengine/_data/pyengine/lib/:$C/usr/lib/x86_64-linux-gnu/blas:$C/usr/lib/x86_64-linux-gnu/lapack:$C/usr/lib/x86_64-linux-gnu:$C/lib/x86_64-linux-gnu/:$C/usr/lib/:$C/lib
+
+export SSL_CERT_FILE=$HOME/allssl.crt
+
+# Lonestar was hardcoding this, which was dramatically slowing down pix4d. The
+# biggest effect was the "Generate DSM" step, which ended up 10x slower
+unset OMP_NUM_THREADS
+export OMP_NUM_THREADS
+
+# I studied the parallelization settings here:
+#   https://github.jpl.nasa.gov/kogan/uavsar/wiki/2022-10-14--pix4d-on-lonestar6
+# Grand conclusion is to limit ourselves to 64 cores
+taskset -c 0-63 $C/usr/bin/python3.6 $*
+#+end_src
