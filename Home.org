@@ -46,6 +46,9 @@ Before passing things to pix4d, we need to create readable images, compute pose
 estimates and so on. We have a page to document [[2021-07-13--image-preprocessing][the current efforts]].
 
 ** [[Questions-for-Pix4D-July-19-2021][2021/07/19: Questions for Pix4D]]
+** Finding and fixing a big performance regression on Lonestar6 
+Running pix4d on Lonestar6 was /really/ slow. I studied [[2022-10-14--pix4d-on-lonestar6][the effect, and came up
+with solutions]].
 
 * Notes about specific flights
 

@@ -1,0 +1,115 @@
+* Overview
+I [[2021-03-10--pix4d-for-ubuntu-on-lonestar][ported pix4d to lonestar6]]. It works, but the data processing is extremely
+slow. I study that here
+
+[[2021-03-30--pix4d-studies-SV20190709][Earlier]] I saw that the =OMP_NUM_THREADS= environment variable needs to be set
+appropriately to make later processing stages work properly. /Here/ I'm seeing
+very early stages running slowly, so this is a different issue.
+
+After some experimentation I discovered that the compute nodes on lonestar6 has
+more CPU cores than those on lonestar5, and given enough cores, pix4d uses all
+of them, and ends up choking on all the overhead. The fix is for pix4d to debug
+their problem. Our workaround is to reduce the number of CPU cores we make
+available.
+
+Note: this is pix4dengine 1.4.3. We used 1.4.2 on Lonestar5, but experiments
+tell me that both of these work similarly for the purposes of this study.
+
+* Calibration stage
+This processing reduction is required for the "calibration" stage of the
+processing, but is likely detrimental to the later stages, so I study the
+effects separately.
+
+I'm using a =runpix4d= wrapper script that sets =OMP_NUM_THREADS=128=. Tweaking
+this value doesn't have an obvious effect on the calibration stage, so I leave
+it alone. Presumably this part of the code isn't using OpenMP.
+
+I'm reducing the available CPU cores with the =taskset= tool, and I measured the
+runtime for the *calibration stage* looking at a *reduced 5-image problem* from
+the Searles Valley dataset:
+
+#+begin_src sh
+for N (4 16 32 64 70 80 90 100 110 128) {
+    rm -rf /tmp/testjob* >& /dev/null;
+    echo "======= $N";
+    time taskset -c 0-$((N-1)) $HOME/runpix4d $WORK/SV20190709/pix4d.py --workdir /tmp --images $WORK/SV20190709/Flight-N-5 --only calib testjob >& /dev/null
+}
+#+end_src
+
+Timing results:
+
+| Ncores |            Time (sec) |
+|--------+-----------------------|
+|      4 |                    94 |
+|     16 |                    60 |
+|     32 |                    57 |
+|     64 |                    59 |
+|     70 |                    65 |
+|     80 |                    80 |
+|     90 |                    83 |
+|    100 |                    83 |
+|    110 |                    88 |
+|    115 |                    87 |
+|    120 |                    88 |
+|    125 |                    88 |
+|    127 |                    88 |
+|    128 | Killed it after 10min |
+
+Clearly going past 32 cores is pointless, and quickly becomes counterproductive.
+Even 32 might be too many.
+
+I'd like to confirm that this isn't due to the problem being artificially tiny,
+so I did this again with the *full Flight-N pass from the Searles Valley
+dataset*. This is 44 images. Once again, the is the *calibration stage only*.
+
+#+begin_src sh
+for N (4 16 32 64 70 80 90 100 110 128) {
+    rm -rf /tmp/testjob* >& /dev/null;
+    echo "======= $N";
+    time taskset -c 0-$((N-1)) $HOME/runpix4d $WORK/SV20190709/pix4d.py --workdir /tmp --images $WORK/SV20190709/Flight-N --only calib testjob >& /dev/null
+}
+#+end_src
+
+Timing results:
+
+| Ncores | Time (sec) |
+|--------+------------|
+|      4 |        552 |
+|      8 |        353 |
+|     16 |        314 |
+|     32 |        282 |
+|     64 |        279 |
+|    100 |        393 |
+
+Qualitatively, the bigger problem behaves very similarly. I didn't bother to go
+all the way to 128 cores, since ealier experimentation tells me that takes
+forever.
+
+* Further stages
+After the "calibration" stage we have the "dense" stage and the "ortho" stage. I
+need to know how these work with different CPU affinity settings and different
+=OMP_NUM_THREADS= settings. I change =OMP_NUM_THREADS= by manually editing the
+=runpix4d= script
+
+** Dense stage
+#+begin_src sh
+for N (32 64 100 128) {
+    rm -rf /tmp/testjob* >& /dev/null;
+    cp -r $SCRATCH/44images-calibdone/testjob* /tmp;
+    echo "======= $N";
+    time taskset -c 0-$((N-1)) $HOME/runpix4d $WORK/SV20190709/pix4d.py --workdir /tmp --images $WORK/SV20190709/Flight-N --only dense --reprocess testjob >& /dev/null
+}
+#+end_src
+
+*** OMP_NUM_THREADS = 128
+
+| Ncores (taskset) | Time (sec) |
+|------------------+------------|
+|               32 |        142 |
+|               64 |        128 |
+|              100 |        161 |
+|              128 |            |
+
+** Ortho stage
+
+
