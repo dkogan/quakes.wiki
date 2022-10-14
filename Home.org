@@ -1,4 +1,4 @@
-* Generic notes
+* Calibrations
 ** Calibration of the long lenses for the flight
 [[2021-01-11--calibration-analysis][UAVSAR camera calibration feasibility study]]
 
@@ -22,6 +22,11 @@ mistake. I didn't realize that these two modes existed.
 Once I realized there're two modes, I compute the [[2021-03-04--anafi-parrot-cal-redo-with-right-resolution][calibration of the "wide"
 images]]. /This/ is what we should be using.
 
+** 2022/09 QUAKES camera calibration
+We calibrated the 8-camera QUAKES rig to get the intrinsics and extrinsics. We
+have [[2022-09-21--quakes-calibration][detailed notes]]
+
+* Lonestar supercomputer studies
 ** Lonestar notes
 [[2021-03-10--pix4d-for-ubuntu-on-lonestar][Getting pix4d ubuntu packages running on lonestar]]
 
@@ -40,14 +45,10 @@ experiments]] to find the best way to do this reliably.
 Before passing things to pix4d, we need to create readable images, compute pose
 estimates and so on. We have a page to document [[2021-07-13--image-preprocessing][the current efforts]].
 
-** 2022/09 QUAKES camera calibration
-We calibrated the 8-camera QUAKES rig to get the intrinsics and extrinsics. We
-have [[2022-09-21--quakes-calibration][detailed notes]]
+** [[Questions-for-Pix4D-July-19-2021][2021/07/19: Questions for Pix4D]]
 
 * Notes about specific flights
 
 - [[2021-07-28--SAR-fusion-flight-processing-2021-05][2021-05 SAR fusion flight over the Grand Canyon processning notes]]
 - [[2021-07-19--QUAKES-flight-processing-2021-06][2021-06 QUAKES flight over the Grand Canyon processning notes]]
 
-* Generic organizational notes
-- [[Questions-for-Pix4D-July-19-2021][2021/07/19: Questions for Pix4D]]
