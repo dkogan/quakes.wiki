@@ -307,17 +307,17 @@ joint central splined model solves:
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-7-dance12-joint-splined.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-8-dance12-joint-splined.png]]
 
-This is OK, but not amazing.
+This is OK, but not amazing. Cameras 6 and 7 in particular look poor.
 
 First off, we see a small bias in the MUSE camera (first diff) I could eliminate
-this by [[*Improving the fit on the MUSE camera][culling out the MUSE-camera data at the edges]], with no improvement on
-the QUAKES data stability.
+this by [[*Improving the fit on the MUSE camera][culling out the MUSE-camera data at the edges]]. I tried it, but it showed
+no improvement on the QUAKES data stability, so that's not the problem.
 
 Second, I checked if a [[*Using a dense spline for the QUAKES cameras in the joint solves][too-sparse spline density is overstating our uncertainty]].
-It is not.
+Once again, this turned out to not be the problem.
 
-Alright. So all the cameras look OK, except for cameras 6 and 7. Do the
-projection uncertainties suggest this?
+Alright. The diffs for all the cameras look OK, except for cameras 6 and 7. Do
+the projection uncertainties suggest this?
 
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-0-dance1-joint-splined.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-0-dance2-joint-splined.png]]
@@ -338,9 +338,20 @@ projection uncertainties suggest this?
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance1-joint-splined.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance2-joint-splined.png]]
 
-Nope. All the uncertainties look OK, except for camera3-dance2. This suggests a
-model error /or/ something not being right in the solve. Let's back up, and look
-at monocular solutions of QUAKES cameras only. Cross-validation diffs:
+Nope. All the uncertainties look OK, except for camera3-dance2. So there are two
+discrepancies:
+
+- Cameras 6,7 have poor cross-validation diffs, but the uncertainties claim that
+  these should be good. This suggests a model error /or/ something not being
+  right in the solve. Or maybe something moved.
+
+- Camera 3 has poor uncertatinties, but the cross-validation diff is
+  surprisingly close. This might be luck: we randomly drew two non-differing
+  samples
+
+Let's simplify, and look at *monocular* solutions of QUAKES cameras only.
+
+Cross-validation diffs:
 
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-1-dance12-monocular-splined-narrow.png]]
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/diff-2-dance12-monocular-splined-narrow.png]]
@@ -371,16 +382,58 @@ Uncertainties:
 [[https://aargh.jpl.nasa.gov/proj/uavsar/2022-09-21--quakes-calibration/plots/uncertainty-8-dance2-monocular-splined-narrow.png]]
 
 Cameras 1,5,6 have high diffs that I don't like. Cameras 1,3,5,6 also have poor
-uncertainties in at least one of dances 1,2. Camera 5 is the worst: it has poor
-uncertainties in /both/ dances. /This/ I can explain: cameras 1,3,5,6 are one of
-the rows in the rig. Dancing in front of these 4 cameras was much more difficult
-than dancing in front of the other 4 cameras: we had to hold the chessboard very
-high up, which was challenging. This resulted in sub-optimal dancing, which
-produced poor uncertainties, which in turn, produced poor cross-validation
-diffs. The OK diff for camera 3 was based purely on luck.
+uncertainties in at least one of dances 1,2. Camera 5 is the single worst one:
+it has poor uncertainties in /both/ dances.
 
 This is with a splined model. I just checked the results with opencv5: it's
 similar.
+
+/This/ I can explain:
+
+- Cameras 1,3,5,6 are one of the rows in the rig. Dancing in front of these 4
+  cameras was much more difficult than dancing in front of the other 4 cameras:
+  we had to hold the chessboard very high up, which was challenging. This
+  resulted in sub-optimal dancing, which produced poor uncertainties, which in
+  turn, produced poor cross-validation diffs. The OK diff for camera 3 was based
+  purely on luck, as described earlier
+
+- The *joint* solve shows good uncertainties for cameras 1,5,6. The extra
+  cameras in the big solve might be enough to improve the projection
+  uncertainties for those cameras over the monocular ones. If so, then the
+  "good" monocular solves (camera1-dance2, camera3-dance1, camera6-dance2)
+  should agree (show low diffs) with the corresponding calibrations in the joint
+  solve. The "bad" monocular solves shouldn't.
+
+- I still don't know why the joint calibrations from cameras 6,7 showed poor
+  diffs
+
+#+begin_src sh
+outdir_plots=/mnt/nvm/2022-09-21--quakes-calibration/plots
+datadir=/mnt/nvm/2022-09-21--quakes-calibration
+outdir=$datadir/results
+
+what=splined-narrow
+what_joint=splined
+
+tooldir=~/projects/mrcal
+
+for i (`seq 1 8`) {
+  for dance_monocular (dance1 dance2) {
+    for dance_joint (dance1 dance2) {
+      $tooldir/mrcal-show-projection-diff   \
+          --no-uncertainties                  \
+          --radius 500                        \
+          --valid-intrinsics-region           \
+          --hardcopy $outdir_plots/diff-$i-monocular-$dance_monocular-joint-$dance_joint-$what.png \
+          --title "Cross-validation diff at infinity for camera$i monocular $dance_monocular, joint $dance_joint" \
+          $outdir/camera-$i-$dance_monocular-monocular-$what.cameramodel \
+          $outdir/camera-$i-$dance_joint-joint-$what_joint.cameramodel
+    }
+  }
+}
+#+end_src
+
+
 
 A big, joint solve is more constrainted than monocular ones, and it would get
 better projection uncertainties. Hence in the joint solve only camera 3 has the
