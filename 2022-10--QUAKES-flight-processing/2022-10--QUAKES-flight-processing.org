@@ -1,0 +1,99 @@
+* Preprocessing the metadata
+All our inputs are in different formats, so we need to pre-process the metadata
+to know what's what and to be able to operate on that. The preprocessing command
+for the images is here:
+
+  https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/README
+
+The proprocessing command for the INS is here:
+
+  https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/QUAKES_202210--INS/README
+
+* Data coverage
+I need to make sure the timestamps match up (everything is UTC, right?)
+
+This will also tell me about data dropouts.
+
+#+begin_src sh
+( < /tmp/images.vnl \
+  vnl-filter -p time \
+  | uniq \
+  | vnl-filter --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
+      -p 'time=timeint(time)',what='"images"',dt='diff(time)';
+
+< /tmp/all.vnl \
+  vnl-filter \
+      'NR%10 == 0' \
+      --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
+      -p 'time=timeint(time)',what='"ins"',dt='diff(time)-100';
+) \
+| vnl-filter 'time<1.66666666e9' \
+| feedgnuplot \
+    --xlabel 'Time (UTC)' \
+    --ylabel 'INS, images time between successive images (sec)' \
+    --set 'format x "%Y/%m/%d\n%H:%M"' \
+    --timefmt '%s' \
+    --domain \
+    --dataid \
+    --autolegend \
+    --title 'Data coverage: day 1' \
+    --hardcopy /tmp/2022-10--day1.png
+
+
+( < /tmp/images.vnl \
+  vnl-filter -p time \
+  | uniq \
+  | vnl-filter --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
+      -p 'time=timeint(time)',what='"images"',dt='diff(time)' \
+  | vnl-filter 'time>1.66666666e9 && time<1.66677e9' \
+  | vnl-tail -n +2
+
+< /tmp/all.vnl \
+  vnl-filter \
+      'NR%10 == 0' \
+      --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
+      -p 'time=timeint(time)',what='"ins"',dt='diff(time)-100' \
+  | vnl-filter 'time>1.66666666e9 && time<1.66677e9'
+) \
+| feedgnuplot \
+    --xlabel 'Time (UTC)' \
+    --ylabel 'INS, images time between successive images (sec)' \
+    --set 'format x "%Y/%m/%d\n%H:%M"' \
+    --timefmt '%s' \
+    --domain \
+    --dataid \
+    --autolegend \
+    --title 'Data coverage: day 2' \
+    --hardcopy /tmp/2022-10--day2.png
+
+
+( < /tmp/images.vnl \
+  vnl-filter -p time \
+  | uniq \
+  | vnl-filter --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
+      -p 'time=timeint(time)',what='"images"',dt='diff(time)' \
+  | vnl-filter 'time>1.66677e9' \
+  | vnl-tail -n +2
+
+< /tmp/all.vnl \
+  vnl-filter \
+      'NR%10 == 0' \
+      --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
+      -p 'time=timeint(time)',what='"ins"',dt='diff(time)-100' \
+  | vnl-filter 'time>1.66677e9'
+) \
+| feedgnuplot \
+    --xlabel 'Time (UTC)' \
+    --ylabel 'INS, images time between successive images (sec)' \
+    --set 'format x "%Y/%m/%d\n%H:%M"' \
+    --timefmt '%s' \
+    --domain \
+    --dataid \
+    --autolegend \
+    --title 'Data coverage: day 3' \
+    --hardcopy /tmp/2022-10--day3.png
+#+end_src
+
+[[2022-10--day1.png]]
+[[2022-10--day2.png]]
+[[2022-10--day3.png]]
