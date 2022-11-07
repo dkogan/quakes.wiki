@@ -54,4 +54,4 @@ with solutions]].
 
 - [[2021-07-28--SAR-fusion-flight-processing-2021-05][2021-05 SAR fusion flight over the Grand Canyon processning notes]]
 - [[2021-07-19--QUAKES-flight-processing-2021-06][2021-06 QUAKES flight over the Grand Canyon processning notes]]
-- [[2022-10--QUAKES-flight-processing][2022-10--QUAKES-flight-processing]]
+- [[2022-10--QUAKES-flight-processing][2022-10 QUAKES-flight-processing]]
