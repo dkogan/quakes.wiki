@@ -5,9 +5,13 @@ for the images is here:
 
   [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/README]]
 
-The proprocessing command for the INS is here:
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/images.vnl][=images.vnl=]].
+
+The preprocessing command for the INS is here:
 
   [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/QUAKES_202210--INS/README]]
+
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/QUAKES_202210--INS/vnl/ins-all.vnl][=ins-all.vnl=]].
 
 * Data coverage
 I need to make sure the timestamps match up (everything is UTC, right?)
@@ -21,7 +25,7 @@ This will also tell me about data dropouts.
   | vnl-filter --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
       -p 'time=timeint(time)',what='"images"',dt='diff(time)';
 
-< /tmp/all.vnl \
+< /tmp/ins-all.vnl \
   vnl-filter \
       'NR%10 == 0' \
       --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
@@ -48,7 +52,7 @@ This will also tell me about data dropouts.
   | vnl-filter 'time>1.66666666e9 && time<1.66677e9' \
   | vnl-tail -n +2
 
-< /tmp/all.vnl \
+< /tmp/ins-all.vnl \
   vnl-filter \
       'NR%10 == 0' \
       --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
@@ -75,7 +79,7 @@ This will also tell me about data dropouts.
   | vnl-filter 'time>1.66677e9' \
   | vnl-tail -n +2
 
-< /tmp/all.vnl \
+< /tmp/ins-all.vnl \
   vnl-filter \
       'NR%10 == 0' \
       --sub 'timeint(x) { sub("\\.[0-9]*","",x); return x;}' \
@@ -112,9 +116,11 @@ write a little code: the new [[https://github.jpl.nasa.gov/kogan/uavsar/blob/mas
 reference-images-ins images.vnl ins-all.vnl > images-referenced.vnl
 #+end_src
 
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/images-referenced.vnl][=images-referenced.vnl=]].
+
 * Chunking
-I just wrote [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/partition-quakes-data][=partition-quakes-data=]]: a chunking tool that implements a very
-simple algorithm Andread proposed in this email:
+I just wrote [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/partition-quakes-data][=partition-quakes-data=]]: a chunking tool that implements the very
+simple algorithm Andrea proposed in this email:
 
 #+begin_example
 From: "Donnellan, Andrea (US 3820)" <andrea.donnellan@jpl.nasa.gov>
@@ -133,11 +139,56 @@ images and there is not a lot of software to write.
 I ran it like this:
 
 #+begin_src sh
-./partition-quakes-data              \
-  --input /tmp/images-referenced.vnl \
-  --chunk-length-km  17              \
+./partition-quakes-data                                                 \
+  --input /tmp/images-referenced.vnl                                    \
+  --outdir /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks \
+  --chunk-length-km  17                                                 \
   --chunk-overlap-km 5
 #+end_src
+
+The results are [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/chunks][here]]. This tool will refuse to record chunks of data with gaps
+larger than 1000m or 20sec. If such gaps are encountered, the tool will close
+that chunk; and the next chunk will not overlap the gap. As a result, many of
+the chunks produced by this tool are truncated, and don't run out to the
+requested 17km. The size of each chunk is encoded in the metadata filename and
+on the console. The above tool outputs
+
+#+begin_example
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0000-00392images-000.00km.vnl'; from the start of the log to a data dropout
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0001-01280images-016.90km.vnl'; from a data dropout to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0002-01264images-016.92km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0003-01264images-016.98km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0004-01288images-017.00km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0005-01288images-016.99km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0006-01272images-016.98km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0007-01240images-016.92km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0008-01264images-016.92km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0009-01280images-016.90km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0010-01248images-016.94km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0011-01224images-016.93km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0012-01216images-016.93km.vnl'; from a distance boundary to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0013-00865images-012.63km.vnl'; from a distance boundary to a data dropout
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0014-01216images-016.95km.vnl'; from a data dropout to a distance boundary
+Wrote '/mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks/chunk0015-01224images-016.92km.vnl'; from a distance boundary to a distance boundary
+...
+#+end_example
+
+What's the distribution of the distances of each chunk?
+
+#+begin_src sh
+ls /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/chunks \
+| perl -pe 's/.*-0*([0-9]*?\.[0-9]*)km.*/$1/g' \
+| feedgnuplot \
+    --histo 0 \
+    --binwidth 1 \
+    --xlabel 'Chunk length (km)' \
+    --ylabel 'Frequency'         \
+    --hardcopy ~/uavsar.wiki/2022-10--QUAKES-flight-processing/2022-10--chunk-length-histogram.svg
+#+end_src
+
+[[2022-10--chunk-length-histogram.svg]]
+
+So most of the chunks were good (full 17km), but many were truncated.
 
 * Choosing an initial chunk to work with
 Andrea sent this email:
