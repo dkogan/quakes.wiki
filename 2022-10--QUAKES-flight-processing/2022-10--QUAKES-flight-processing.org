@@ -3,11 +3,11 @@ All our inputs are in different formats, so we need to pre-process the metadata
 to know what's what and to be able to operate on that. The preprocessing command
 for the images is here:
 
-  https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/README
+  [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/README]]
 
 The proprocessing command for the INS is here:
 
-  https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/QUAKES_202210--INS/README
+  [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/QUAKES_202210--INS/README]]
 
 * Data coverage
 I need to make sure the timestamps match up (everything is UTC, right?)
@@ -97,3 +97,158 @@ This will also tell me about data dropouts.
 [[2022-10--day1.png]]
 [[2022-10--day2.png]]
 [[2022-10--day3.png]]
+
+Conclusions:
+
+- INS, images had timestamps in the same timezone
+- Lots of dropouts in the images
+
+* Image/INS cross-referencing
+Now I want to cross-reference the two datasets: for each image I want an INS
+measurement. I want to interpolate, so a =vnl-join= won't do it, and I need to
+write a little code: the new [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/reference-images-ins][=reference-images-ins= tool]]. I ran it like so:
+
+#+begin_src sh
+reference-images-ins images.vnl ins-all.vnl > images-referenced.vnl
+#+end_src
+
+* Chunking
+I just wrote [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/partition-quakes-data][=partition-quakes-data=]]: a chunking tool that implements a very
+simple algorithm Andread proposed in this email:
+
+#+begin_example
+From: "Donnellan, Andrea (US 3820)" <andrea.donnellan@jpl.nasa.gov>
+Subject: [quakes-i] Flight paths
+To: "quakes-i@list.jpl.nasa.gov" <quakes-i@list.jpl.nasa.gov>
+Date: Wed, 26 Oct 2022 19:12:21 -0700 (PDT) (1 week, 5 days, 19 hours ago)
+
+...
+
+To initially create the blocks I suggest writing out 68 seconds worth of
+images (~17 km). Then back up 20 seconds (~5 km) and repeat the process. That
+way we get all of the images collected in manageable chunks of about 1088
+images and there is not a lot of software to write.
+#+end_example
+
+I ran it like this:
+
+#+begin_src sh
+./partition-quakes-data              \
+  --input /tmp/images-referenced.vnl \
+  --chunk-length-km  17              \
+  --chunk-overlap-km 5
+#+end_src
+
+* Choosing an initial chunk to work with
+Andrea sent this email:
+
+#+begin_example
+From: "Donnellan, Andrea (US 3820)" <andrea.donnellan@jpl.nasa.gov>
+Subject: [quakes-i] Priority sections
+To: "quakes-i@list.jpl.nasa.gov" <quakes-i@list.jpl.nasa.gov>
+Date: Tue,  1 Nov 2022 13:50:18 -0700 (PDT) (1 week, 4 hours, 3 minutes ago)
+
+Hi All,
+
+Here are priority sections with date, time, and lat, lons around which we’d like
+first chunks:
+
+2022-10-24
+
+- (PDT) 2:11:05P Latitude 33.3005 Longitude -115.599 – (PDT) 2:11:37P Latitude
+  33.2478 Longitude -115.534 (mud spring east of Salton Sea)
+
+- (PDT) 2:18:27P Latitude 33.3137 Longitude -115.557 – (PDT) 2:18:57P Latitude
+  33.2599 Longitude -115.594 (mud spring east of Salton Sea)
+
+- (PDT) 1:07:30P Latitude 37.3489 Longitude -121.765 – (PDT) 1:08:30P Latitude
+  37.2376 Longitude -121.657 (near M5.1 earthquake)
+
+2022-10-25 
+
+- (PDT) 02:26:10PM Latitude 37.2641 Longitude -121.683 – (PDT) 02:26:40PM
+  Latitude 37.3133 Longitude -121.73 (near M5.1 earthquake)
+
+- (PDT) 02:40:18PM Latitude 37.2978 Longitude -121.715 – (PDT) 02:40:48PM
+  Latitude 37.239 Longitude -121.658 (near M5.1 earthquake)
+#+end_example
+
+Instead of picking from one of my chunks generated above, I use Andrea's.
+Completely arbitrarily I pick the first one: 2022-10-24-2:11:05PM - 2022-10-24-2:11:37PM
+
+#+begin_src sh
+t0=`date -d 2022-10-24T14:11:05-0700 +'%s'`
+t1=`date -d 2022-10-24T14:11:37-0700 +'%s'`
+
+< /tmp/images-referenced.vnl vnl-filter "$t0 <= time && time <= $t1" > /tmp/mud-spring.vnl
+#+end_src
+
+I confirm with =sfmviz= that this is in the right spot:
+
+#+begin_src sh
+make && ./sfmviz.py \
+  --ground-altitude-m 34 \
+  --ins-vnl-plane <(</tmp/mud-spring.vnl vnl-filter 'serialnumber==330068' -p '!filename')
+#+end_src
+
+* Making this chunk available to pix4d
+I process each camera independently with a nominal INS-plane transform. This is
+the same thing we did in [[https://github.jpl.nasa.gov/kogan/uavsar/wiki/2021-07-19--QUAKES-flight-processing-2021-06][a previous analysis]]. We /do/ have a [[https://github.jpl.nasa.gov/kogan/uavsar/wiki/2022-09-21--quakes-calibration][full calibration]]
+now, so we could get the transforms there, but let's do it this way for now.
+
+The previous =raw-convert.py= tool is mostly compatible with the current data,
+but not 100%. So we have a working invocation, although it is a little clunky:
+
+#+begin_src sh
+typeset -A camera_transforms
+
+camera_transforms[330070]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $((-(40.5/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330075]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $((-(17.1/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330074]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $(( (17.1/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330068]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $(( (40.5/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330076]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $((-(40.5/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+camera_transforms[330071]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $((-(17.1/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+camera_transforms[330077]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $(( (17.1/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+camera_transforms[330069]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $(( (40.5/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+
+rm /tmp/mud-spring/images.vnl
+
+for serialnumber ($(< /tmp/mud-spring.vnl vnl-filter -p serialnumber --skipcomments | sort -u | grep -v '#')) \
+{ \
+  ./raw-convert.py        \
+    -j 20 \
+    ${(z)camera_transforms[$serialnumber]} \
+    --ins-vnl-plane <( </tmp/mud-spring.vnl vnl-filter "serialnumber==$serialnumber" -p '!filename' ) \
+    --image-dims 5120,3840 \
+    --outdir /tmp/mud-spring \
+    $(</tmp/mud-spring.vnl vnl-filter "serialnumber==$serialnumber" -p f='"/mnt/aargh/proj/quakes/2022-10--quakes-flight/" filename' --skipcomments | grep -v '#') \
+  >> /tmp/mud-spring/images.vnl
+}
+#+end_src
+
+I can verify the results with =sfmviz.py=:
+
