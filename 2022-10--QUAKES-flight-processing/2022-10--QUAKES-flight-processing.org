@@ -225,21 +225,24 @@ first chunks:
 #+end_example
 
 Instead of picking from one of my chunks generated above, I use Andrea's.
-Completely arbitrarily I pick the first one: 2022-10-24-2:11:05PM - 2022-10-24-2:11:37PM
+Completely arbitrarily I pick the first one: 2022-10-24-2:11:05PM -
+2022-10-24-2:11:37PM
 
 #+begin_src sh
 t0=`date -d 2022-10-24T14:11:05-0700 +'%s'`
 t1=`date -d 2022-10-24T14:11:37-0700 +'%s'`
 
-< /tmp/images-referenced.vnl vnl-filter "$t0 <= time && time <= $t1" > /tmp/mud-spring.vnl
+< /tmp/images-referenced.vnl vnl-filter "$t0 <= time && time <= $t1" > /tmp/images-referenced-mud-spring.vnl
 #+end_src
+
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/images-referenced-mud-spring.vnl][=images-referenced-mud-spring.vnl=]].
 
 I confirm with =sfmviz= that this is in the right spot:
 
 #+begin_src sh
-make && ./sfmviz.py \
-  --ground-altitude-m 34 \
-  --ins-vnl-plane <(</tmp/mud-spring.vnl vnl-filter 'serialnumber==330068' -p '!filename')
+./sfmviz.py \
+  --metadata =( < /tmp/images-referenced-mud-spring.vnl \
+                  vnl-filter 'serialnumber==330068')
 #+end_src
 
 * Making this chunk available to pix4d
@@ -288,18 +291,27 @@ camera_transforms[330069]="--camera-pitch-deg $((90. - 11.3)) \
 
 rm /tmp/mud-spring/images.vnl
 
-for serialnumber ($(< /tmp/mud-spring.vnl vnl-filter -p serialnumber --skipcomments | sort -u | grep -v '#')) \
-{ \
-  ./raw-convert.py        \
-    -j 20 \
-    ${(z)camera_transforms[$serialnumber]} \
-    --ins-vnl-plane <( </tmp/mud-spring.vnl vnl-filter "serialnumber==$serialnumber" -p '!filename' ) \
-    --image-dims 5120,3840 \
-    --outdir /tmp/mud-spring \
-    $(</tmp/mud-spring.vnl vnl-filter "serialnumber==$serialnumber" -p f='"/mnt/aargh/proj/quakes/2022-10--quakes-flight/" filename' --skipcomments | grep -v '#') \
-  >> /tmp/mud-spring/images.vnl
+for serialnumber ($(< /tmp/images-referenced-mud-spring.vnl vnl-filter -p serialnumber --skipcomments | sort -u | grep -v '#')) \
+{                                                                                                                               \
+  ./raw-convert.py                                                                                                              \
+    -j 20                                                                                                                       \
+    ${(z)camera_transforms[$serialnumber]}                                                                                      \
+    --metadata =( </tmp/images-referenced-mud-spring.vnl vnl-filter "serialnumber==$serialnumber")                              \
+    --image-path-prefix /mnt/aargh/proj/quakes/2022-10--quakes-flight                                                           \
+    --image-dims 5120,3840                                                                                                      \
+    --outdir /tmp/mud-spring                                                                                                    \
+  >> /tmp/mud-spring/latlonalt-opk-mud-spring.vnl
 }
 #+end_src
 
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/latlonalt-opk-mud-spring.vnl][=latlonalt-opk-mud-spring.vnl=]].
+
 I can verify the results with =sfmviz.py=:
 
+#+begin_src sh
+./sfmviz.py \
+  --ground-altitude-m 0 \
+  --metadata =( < /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/latlonalt-opk-mud-spring.vnl head -n 4) \
+  --image-directory /mnt/fatty/tmp/mud-spring \
+  --model /mnt/aargh/proj/quakes/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel
+#+end_src
