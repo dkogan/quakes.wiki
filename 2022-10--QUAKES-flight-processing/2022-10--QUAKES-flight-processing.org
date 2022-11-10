@@ -329,7 +329,13 @@ As [[https://github.jpl.nasa.gov/kogan/uavsar/wiki/2021-07-19--QUAKES-flight-pro
 tags (at least I don't know how to do it). We instead use the pix4d engine to
 read the pose from the vnl, and use the pix4dengine to construct a project. This
 can then be further processed by the pix4d engine, or it can be loaded into the
-graphical pix4d tool
+graphical pix4d tool.
+
+I updated the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/pix4d/pix4d.py][=pix4d.py=]] to add an =initialize= stage. This does no computation.
+It only ingests the images and writes out the project file. This can be more or
+less loaded into the graphical pix4d tool.
+
+I did this on fatty:
 
 #+begin_src sh
 Dout=/tmp/mud-spring-pix4d-output
@@ -340,8 +346,15 @@ cmd=(DISPLAY=:0.0
      $D/pix4d.py
      --workdir ${Dout:h}
      --images  $D
-     --geotags $D/latlonalt_opk.vnl
+     --geotags $D/latlonalt-opk-mud-spring.vnl
      --only    initialize
      ${Dout:t})
 dobionic -- bash -c "${cmd}"
+#+end_src
+
+and got the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/pix4d/mud-spring-pix4d-output.p4d][project file]]. To load this into another pix4d session it's necessary
+to replace the image paths in that file: pix4d hard-codes those. Do this:
+
+#+begin_src sh
+perl -p -i -e 's{/tmp/mud-spring/}{YOUR_PATH/}g' mud-spring-pix4d-output.p4d
 #+end_src
