@@ -293,13 +293,15 @@ rm /tmp/mud-spring/latlonalt-opk-mud-spring.vnl
 
 for serialnumber ($(< /tmp/images-referenced-mud-spring.vnl vnl-filter -p serialnumber --skipcomments | sort -u | grep -v '#')) \
 {                                                                                                                               \
-  ./raw-convert.py                                                                                                              \
-    -j 20                                                                                                                       \
-    ${(z)camera_transforms[$serialnumber]}                                                                                      \
-    --metadata =( </tmp/images-referenced-mud-spring.vnl vnl-filter "serialnumber==$serialnumber")                              \
-    --image-path-prefix /mnt/aargh/proj/quakes/2022-10--quakes-flight                                                           \
-    --image-dims 5120,3840                                                                                                      \
-    --outdir /tmp/mud-spring                                                                                                    \
+  ./raw-convert.py                                                    \
+    -j 20                                                             \
+    ${(z)camera_transforms[$serialnumber]}                            \
+    --metadata =( </tmp/images-referenced-mud-spring.vnl              \
+                    vnl-filter "serialnumber==$serialnumber")         \
+    --image-path-prefix /mnt/aargh/proj/quakes/2022-10--quakes-flight \
+    --image-dims 5120,3840                                            \
+    --lens-serial-number $serialnumber                                \
+    --outdir /tmp/mud-spring                                          \
   >> /tmp/mud-spring/latlonalt-opk-mud-spring.vnl
 }
 #+end_src
