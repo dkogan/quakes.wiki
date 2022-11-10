@@ -289,7 +289,7 @@ camera_transforms[330069]="--camera-pitch-deg $((90. - 11.3)) \
                            --camera-roll-deg  180             \
                            --camera-pitch-then-yaw"
 
-rm /tmp/mud-spring/images.vnl
+rm /tmp/mud-spring/latlonalt-opk-mud-spring.vnl
 
 for serialnumber ($(< /tmp/images-referenced-mud-spring.vnl vnl-filter -p serialnumber --skipcomments | sort -u | grep -v '#')) \
 {                                                                                                                               \
@@ -304,14 +304,44 @@ for serialnumber ($(< /tmp/images-referenced-mud-spring.vnl vnl-filter -p serial
 }
 #+end_src
 
-The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/latlonalt-opk-mud-spring.vnl][=latlonalt-opk-mud-spring.vnl=]].
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/raw-convert/latlonalt-opk-mud-spring.vnl][=latlonalt-opk-mud-spring.vnl=]] and all the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/raw-convert/][images in that
+directory]].
 
 I can verify the results with =sfmviz.py=:
 
 #+begin_src sh
 ./sfmviz.py \
   --ground-altitude-m 0 \
-  --metadata =( < /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/latlonalt-opk-mud-spring.vnl head -n 4) \
+  --metadata =( < /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/raw-convert/latlonalt-opk-mud-spring.vnl vnl-sort -k filename | head -n 10) \
   --image-directory /mnt/fatty/tmp/mud-spring \
   --model /mnt/aargh/proj/quakes/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel
+#+end_src
+
+The result is an interactive tool that initially shows this:
+
+[[2022-10--sfmviz.png]]
+
+This is the first 10 images reprojected to a flat ground at 0m above sea level,
+using the pose information from the IMU. Clearly things line up.
+
+* Running pix4d
+As [[https://github.jpl.nasa.gov/kogan/uavsar/wiki/2021-07-19--QUAKES-flight-processing-2021-06#raw-conversion][previously]], it is not possible to feed pose information to pix4d via EXIF
+tags (at least I don't know how to do it). We instead use the pix4d engine to
+read the pose from the vnl, and use the pix4dengine to construct a project. This
+can then be further processed by the pix4d engine, or it can be loaded into the
+graphical pix4d tool
+
+#+begin_src sh
+Dout=/tmp/mud-spring-pix4d-output
+D=/tmp/mud-spring
+
+cmd=(DISPLAY=:0.0
+     LD_LIBRARY_PATH=/home/dima/jpl/uavsar/GLlibs
+     $D/pix4d.py
+     --workdir ${Dout:h}
+     --images  $D
+     --geotags $D/latlonalt_opk.vnl
+     --only    initialize
+     ${Dout:t})
+dobionic -- bash -c "${cmd}"
 #+end_src
