@@ -215,7 +215,7 @@ first chunks:
 - (PDT) 1:07:30P Latitude 37.3489 Longitude -121.765 – (PDT) 1:08:30P Latitude
   37.2376 Longitude -121.657 (near M5.1 earthquake)
 
-2022-10-25 
+2022-10-25
 
 - (PDT) 02:26:10PM Latitude 37.2641 Longitude -121.683 – (PDT) 02:26:40PM
   Latitude 37.3133 Longitude -121.73 (near M5.1 earthquake)
