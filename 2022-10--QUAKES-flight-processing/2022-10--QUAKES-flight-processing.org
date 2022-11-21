@@ -235,7 +235,7 @@ t1=`date -d 2022-10-24T14:11:37-0700 +'%s'`
 < /tmp/images-referenced.vnl vnl-filter "$t0 <= time && time <= $t1" > /tmp/images-referenced-mud-spring.vnl
 #+end_src
 
-The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/images-referenced-mud-spring.vnl][=images-referenced-mud-spring.vnl=]].
+The result is [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/mud-spring/images-referenced-mud-spring.vnl][=images-referenced-mud-spring.vnl=]].
 
 I confirm with =sfmviz= that this is in the right spot:
 
@@ -314,7 +314,7 @@ I can verify the results with =sfmviz.py=:
 #+begin_src sh
 ./sfmviz.py \
   --ground-altitude-m 0 \
-  --metadata =( < /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/raw-convert/latlonalt-opk-mud-spring.vnl vnl-sort -k filename | head -n 10) \
+  --metadata =( < /mnt/aargh/proj/quakes/2022-10--quakes-flight/results/mud-spring/raw-convert/latlonalt-opk-mud-spring.vnl vnl-sort -k filename | head -n 10) \
   --image-directory /mnt/fatty/tmp/mud-spring \
   --model /mnt/aargh/proj/quakes/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel
 #+end_src
@@ -333,7 +333,7 @@ read the pose from the vnl, and use the pix4dengine to construct a project. This
 can then be further processed by the pix4d engine, or it can be loaded into the
 graphical pix4d tool.
 
-I updated the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/pix4d/pix4d.py][=pix4d.py=]] to add an =initialize= stage. This does no computation.
+I updated the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/mud-spring/pix4d/pix4d.py][=pix4d.py=]] to add an =initialize= stage. This does no computation.
 It only ingests the images and writes out the project file. This can be more or
 less loaded into the graphical pix4d tool.
 
@@ -354,7 +354,7 @@ cmd=(DISPLAY=:0.0
 dobionic -- bash -c "${cmd}"
 #+end_src
 
-and got the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/pix4d/mud-spring-pix4d-output.p4d][project file]]. To load this into another pix4d session it's necessary
+and got the [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results/mud-spring/pix4d/mud-spring-pix4d-output.p4d][project file]]. To load this into another pix4d session it's necessary
 to replace the image paths in that file: pix4d hard-codes those. Do this:
 
 #+begin_src sh
