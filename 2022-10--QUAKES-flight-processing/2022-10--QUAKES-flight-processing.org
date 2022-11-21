@@ -360,3 +360,38 @@ to replace the image paths in that file: pix4d hard-codes those. Do this:
 #+begin_src sh
 perl -p -i -e 's{/tmp/mud-spring/}{YOUR_PATH/}g' mud-spring-pix4d-output.p4d
 #+end_src
+
+* Running pix4d on the GPU-accelerated Lonestar6 supercomputer
+Doing this on fatty is really slow. On the mud-spring dataset I'm 10 hours in,
+and it's still matching features. [[2021-03-30--pix4d-studies-SV20190709][Earlier benchmarks]] tell me that the GPU makes
+things much faster in the feature detection and matching stages, so I want to
+try it that way. The GPU-enabled nodes on lonestar6 are a good place to test
+that.
+
+I copy the data:
+
+#+begin_example
+dima@fatty:~$ time rsync -av /tmp/mud-spring ls6:WORK
+
+....
+
+sent 3,176,789,020 bytes  received 9,824 bytes  40,990,952.83 bytes/sec
+total size is 3,175,967,361  speedup is 1.00
+rsync -av /tmp/mud-spring ls6:WORK  5.98s user 2.49s system 11% cpu 1:16.13 total
+#+end_example
+
+On Lonestar6 I enter a GPU-enabled compute node:
+
+#+begin_example
+idev -m 1200 -p gpu-a100
+#+end_example
+
+And I launch my process:
+
+#+begin_example
+$HOME/runpix4d $WORK/mud-spring/pix4d.py                  \
+  --workdir $WORK/mud-spring                              \
+  --images  $WORK/mud-spring                              \
+  --geotags $WORK/mud-spring/latlonalt-opk-mud-spring.vnl \
+  pix4d-output
+#+end_example
