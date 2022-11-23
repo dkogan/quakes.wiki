@@ -395,3 +395,225 @@ $HOME/runpix4d $WORK/mud-spring/pix4d.py                  \
   --geotags $WORK/mud-spring/latlonalt-opk-mud-spring.vnl \
   pix4d-output
 #+end_example
+
+
+* More chunks, as requested by Andrea and Rob
+** Pulling out the chunks
+Here I'm going to pre-process more chunks. I'll do all the chunk-specific steps
+in this section to make the steps more clear.
+
+In addition to Andrea's requests above, Rob made this request:
+
+#+begin_example
+From: "Zinke, Robert (US 334F)" <robert.zinke@jpl.nasa.gov>
+Subject: Re: [quakes-i] Priority sections
+To: "quakes-i@list.jpl.nasa.gov" <quakes-i@list.jpl.nasa.gov>
+Date: Tue, 15 Nov 2022 11:59:39 -0800 (PST)
+
+Good morning,
+
+I need to (pre)process a segment of the San Andreas Fault:
+
+- 2022-10-25
+
+- (GMT) 21:07:00 Latitude 35.720706 Longitude -120.405661 – (GMT) 21:18:00 Latitude 36.350918 Longitude -121.093840 (Parkfield
+ SAF line 1)
+
+- (GMT) 22:08:00 Latitude 36.292773 Longitude -120.374752 – (GMT) 22:14:00 Latitude 35.941525 Longitude -120.880901 (Parkfield
+ SAF line 3)
+
+- (GMT) 22:17:00 Latitude 35.711507 Longitude -120.635449 – (GMT) 22:21:00 Latitude 36.051330 Longitude -120.148155 (Parkfield
+ SAF line 4)
+
+- (GMT) 22:25:00 Latitude 36.383942 Longitude -120.457413 – (GMT) 22:32:00 Latitude 36.032183 Longitude -120.980679 (Parkfield
+ SAF line 5)
+
+- (GMT) 22:35:00 Latitude 35.783216 Longitude -120.723267 – (GMT) 22:39:00 Latitude 36.119757 Longitude -120.240282 (Parkfield
+ SAF line 6)
+
+- (GMT) 22:44:00 Latitude 36.459653 Longitude -120.556462 – (GMT) 22:48:00 Latitude 36.142485 Longitude -121.058154 (Parkfield
+ SAF line 7)
+
+- (GMT) 22:53:00 Latitude 35.854393 Longitude -120.819165 – (GMT) 22:58:00 Latitude 36.209338 Longitude -120.306063 (Parkfield
+ SAF line 8)
+#+end_example
+
+I pull those pieces out of the larger dataset:
+
+#+begin_src sh
+D=/mnt/aargh/proj/quakes/2022-10--quakes-flight
+
+lines=("2022-10-25 21:07:00 21:18:00 Z Parkfield_SAF_line_1"
+       "2022-10-25 22:08:00 22:14:00 Z Parkfield_SAF_line_3"
+       "2022-10-25 22:17:00 22:21:00 Z Parkfield_SAF_line_4"
+       "2022-10-25 22:25:00 22:32:00 Z Parkfield_SAF_line_5"
+       "2022-10-25 22:35:00 22:39:00 Z Parkfield_SAF_line_6"
+       "2022-10-25 22:44:00 22:48:00 Z Parkfield_SAF_line_7"
+       "2022-10-25 22:53:00 22:58:00 Z Parkfield_SAF_line_8"
+       # already did this one above
+       # "2022-10-24 14:11:05 14:11:37 -0700 mud-spring"
+       "2022-10-24 14:18:27 14:18:57 -0700 mud-spring-2"
+       "2022-10-24 13:07:30 13:08:30 -0700 near-M5.1-earthquake-1"
+       "2022-10-25 14:26:10 14:26:40 -0700 near-M5.1-earthquake-2"
+       "2022-10-25 14:40:18 14:40:48 -0700 near-M5.1-earthquake-3")
+
+for l ($lines) {
+    echo $l | read d t0 t1 zone name
+    t0=`date -d "${d}T${t0}${zone}" +'%s'`
+    t1=`date -d "${d}T${t1}${zone}" +'%s'`
+
+    mkdir $D/results/$name
+    < $D/results/images-referenced.vnl \
+    vnl-filter "$t0 <= time && time <= $t1" \
+    > $D/results/$name/images-referenced.vnl
+}
+#+end_src
+
+The results are in the =$name= directories in [[https://aargh.jpl.nasa.gov/proj/quakes/2022-10--quakes-flight/results][the =results= directory]].
+
+I confirm with =sfmviz= that this is in the right spot. Arbitrarily for
+Parkfield_SAF_line_1:
+
+#+begin_src sh
+./sfmviz.py \
+  --metadata =( < $D/results/Parkfield_SAF_line_1/images-referenced.vnl \
+                  vnl-filter 'serialnumber==330068')
+#+end_src
+
+This is a larger-than-usual area, so I had to patch sfmviz a bit:
+
+#+begin_src diff
+diff --git a/maptiles.c b/maptiles.c
+index 752f49f..eb4ba09 100644
+--- a/maptiles.c
++++ b/maptiles.c
+@@ -19,12 +19,12 @@
+ #include "util.h"
+ 
+ 
+-#define MAPTILES_RENDER_ZOOM 15
++#define MAPTILES_RENDER_ZOOM 11
+ 
+ #if 1
+   #define MAPTILES_URL_FORMAT "https://caltopo.com/tile/imagery/%1$d/%2$d/%3$d.png"
+   #define MAPTILES_CACHEDIR_NAME "globalimagery"
+-#elif 0
++#elif 1
+   #define MAPTILES_URL_FORMAT "https://a.tile.openstreetmap.org/%1$d/%2$d/%3$d.png"
+   #define MAPTILES_CACHEDIR_NAME "openstreetmap"
+ #elif 0
+diff --git a/sfmviz.py b/sfmviz.py
+index f37df1f..0855140 100755
+--- a/sfmviz.py
++++ b/sfmviz.py
+@@ -487,12 +487,12 @@ Each of the 4 chunks is [latlon_center, c0, c1, ...]
+                                       np.array(( lat_center, lon_center )),
+                                       latlon_radius_fit,
+                                       "meters",
+-                                      0.5),
++                                      0.5e2),
+                      get_coefficients(latlon_sampled, ne_sampled,
+                                       ne_from_latlon(np.array(( lat_center, lon_center ))),
+                                       ne_radius_fit,
+                                       "degrees",
+-                                      0.005),
++                                      0.005e2),
+                      axis=-1 )
+ 
+ 
+#+end_src
+
+In any case, these are in the right spot.
+
+** raw-convert
+Now we run the raw conversion, and generate the opk data to feed to pix4d. I do
+this on aargh. Running this on fatty causes odd issues where I get EPERM reading
+or writing to /mnt/aargh (mounted via sshfs). The permissions actually are just
+fine. And it's non-deterministic: trying again works, but often fails with
+different files.
+
+#+begin_src sh
+typeset -A camera_transforms
+
+camera_transforms[330070]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $((-(40.5/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330075]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $((-(17.1/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330074]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $(( (17.1/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330068]="--camera-pitch-deg $((90. + 11.3)) \
+                           --camera-yaw-deg   $(( (40.5/2.))) \
+                           --camera-roll-deg  0               \
+                           --camera-pitch-then-yaw"
+camera_transforms[330076]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $((-(40.5/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+camera_transforms[330071]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $((-(17.1/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+camera_transforms[330077]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $(( (17.1/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+camera_transforms[330069]="--camera-pitch-deg $((90. - 11.3)) \
+                           --camera-yaw-deg   $(( (40.5/2.))) \
+                           --camera-roll-deg  180             \
+                           --camera-pitch-then-yaw"
+
+for Dline ($D/results/*~*/chunks(/)) {
+
+  echo "====== $Dline"
+
+  mkdir -p $Dline/raw-convert
+
+  rm $Dline/raw-convert/latlonalt-opk.vnl
+
+  for serialnumber ($(< $Dline/images-referenced.vnl vnl-filter -p serialnumber --skipcomments | sort -u | grep -v '#')) \
+  {
+    echo "=== $serialnumber"
+    ./raw-convert.py                                                    \
+      -j 10                                                             \
+      ${(z)camera_transforms[$serialnumber]}                            \
+      --metadata =( < $Dline/images-referenced.vnl                      \
+                      vnl-filter "serialnumber==$serialnumber")         \
+      --image-path-prefix $D                                            \
+      --image-dims 5120,3840                                            \
+      --lens-serial-number $serialnumber                                \
+      --outdir $Dline/raw-convert                                       \
+    >> $Dline/raw-convert/latlonalt-opk.vnl
+  }
+}
+#+end_src
+
+** Pix4d
+Now we can run pix4d. Here I just generate the pix4d project.
+
+
+#+begin_src sh
+D=/mnt/aargh/proj/quakes/2022-10--quakes-flight
+
+for Dline ($D/results/*~*/chunks(/)) {
+
+  echo $Dline
+
+  mkdir -p $Dline/pix4d
+
+  /bin/rm -rf $Dline/pix4d/*
+
+  cmd=($D/pix4d-initialize.py
+       --workdir $Dline/pix4d
+       --images  $Dline/raw-convert
+       --geotags $Dline/raw-convert/latlonalt-opk.vnl
+       ${Dline:t})
+  dobionic -- bash -c "${cmd}"
+}
+#+end_src
+
