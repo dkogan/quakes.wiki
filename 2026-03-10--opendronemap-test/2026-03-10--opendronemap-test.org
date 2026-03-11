@@ -1,0 +1,214 @@
+* Overview
+Dima just ran some experiments to validate [[https://opendronemap.org/][OpenDroneMap]] and [[https://github.com/mapillary/OpenSfM][OpenSfM]] for
+processing QUAKES data.
+
+OpenDroneMap does most of what we want. Most notably it does /not/ support rigid
+rigs. It contains forks of lots and lots of its dependencines, including
+OpenSfM. The latest OpenSfM /does/ support rigs, but OpenDroneMap's fork of it
+is too old, and lacks this support. I thus run several experiments:
+
+- OpenDroneMap, with a small one-camera dataset. As a high-level test of the
+  capabilities
+
+- OpenSfM, with 2-camera QUAKES data, without asking for a rig
+
+- OpenSfM, with 2-camera QUAKES data, /with/ asking for a rig
+
+If this all works, then we can update OpenDroneMap with the more recent OpenSfM,
+and we'll have a mostly-complete system.
+
+All the data lives [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/][on the aargh server]].
+
+* OpenDroneMap, small one-camera dataset
+I processed the "Flight-N" pass of the [[https://aargh.jpl.nasa.gov/proj/uavsar/QUAKES-I/sUAS/SV20190709/][Searles-valley dataset]]. The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/OpenDroneMap-onecamera-SV20190709-Flight-N/images/][images
+directory]] is a symlink to the original data.
+
+The data for this test is [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/OpenDroneMap-onecamera-SV20190709-Flight-N/][here]]. The input is just the =images/= directory, the
+rest is results. These images contain some EXIF stuff, which was used by these
+tools. Each image has a latlon tag and maybe some crude intrinsics.
+
+The software is a heinous mess. [[https://github.com/OpenDroneMap/ODM?tab=readme-ov-file#quickstart][Their directions]] suggest to use docker to
+recreate a working thing, so we do that:
+
+#+begin_src sh
+docker pull opendronemap/odm
+
+cd .../OpenDroneMap-onecamera-SV20190709-Flight-N
+
+docker run -ti --rm -v $PWD:/SV opendronemap/odm --project /SV/odm .
+#+end_src
+
+This runs =/code/run.py=, and eventually produces [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/OpenDroneMap-onecamera-SV20190709-Flight-N/][the results]]. The highlights:
+
+- A /very/ Pix4D-ish [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/OpenDroneMap-onecamera-SV20190709-Flight-N/odm_report/report.pdf][report]]
+- A nice [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/OpenDroneMap-onecamera-SV20190709-Flight-N/odm_texturing/odm_textured_model_geo.obj][textured mesh]]
+- A [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/OpenDroneMap-onecamera-SV20190709-Flight-N/odm_orthophoto/odm_orthophoto.tif][geotiff]]
+
+I don't see a DEM, but I'm sure it can be produced; maybe you need to explicitly
+ask for it, or something.
+
+This all looks nice. If you look at the mesh, you can see that the whole world
+is a bit curved. It would be really good to have some tooling that detects such
+errors. Otherwise, precalibrating the camera and supplying some pre-measured
+GCPs would likely fix it.
+
+* OpenSfM, QUAKES, no rig
+Now we look at the [[https://github.com/mapillary/OpenSfM][/new/ OpenSfM]] code, which has rig support. Here I use OpenSfM
+/only/, without all the extra OpenDroneMap stuff.
+
+Initially I just give it all the data, with no rig representation. I /think/
+this means that all the intrinsics are assumed to be identical, but I'm not 100%
+sure of that.
+
+** Camera selection
+I use a chunk of the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/images/][2021 Mt Whitney flyover data]]. To start I want to use just
+two cameras, one facing forward and the other aft. I want a pair that's opposite
+one another, in the middle.
+
+The data directory has some pose info that uses Pix4D's omega-phi-kappa angles.
+These are [[https://github.jpl.nasa.gov/kogan/uavsar/blob/84cdced9a2d78f4ee0d8f8da7e741a353947ec2e/raw-convert.py#L313][documented]], but it's easier to infer the camera orientations from the
+numbers. I take an arbitrary point in time, and plot the 3 angles for each
+camera, sorted by =omega=:
+
+#+begin_example
+D=/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/
+
+cat $D/*.vnl \
+| vnl-filter --skipcomments --perl 'filename =~ /193744_203/' -p id='filename=~s{.*SN([0-9]+).*?$}{$1}r',deg \
+| vnl-sort -gk omega_deg \
+| vnl-align
+
+# id        omega_deg            phi_deg           kappa_deg    
+330068 -20.547778132061122 -7.336868216700006  84.89592199980686
+330069 -20.120591246683492 13.84532093824518  -87.2160800371099 
+330074  -8.772194835327978 -8.21817118989785   86.4950509658056 
+330077  -8.065335265708882 14.116401444275628 -90.13876976415831
+330075   8.508500727488737 -8.88288399330873   89.08363001274152
+330071   9.53156424095432  13.439602343215837 -94.36107528505121
+330070  20.35103455676473  -8.882649835403013  90.91865509711255
+330076  21.474091502806495 12.274362676400708 -97.02782454890439
+#+end_example
+
+=omega_deg= is quad-modal, so clearly this is the index of the camera on each
+side. Cameras 330074,330077,330075,330071 are in the middle.
+
+I sort by =phi=:
+
+#+begin_example
+D=/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/
+
+cat $D/*.vnl \
+| vnl-filter --skipcomments --perl 'filename =~ /193744_203/' -p id='filename=~s{.*SN([0-9]+).*?$}{$1}r',deg \
+| vnl-sort -gk phi_deg \
+| vnl-align
+
+# id        omega_deg            phi_deg           kappa_deg    
+330075   8.508500727488737 -8.88288399330873   89.08363001274152
+330070  20.35103455676473  -8.882649835403013  90.91865509711255
+330074  -8.772194835327978 -8.21817118989785   86.4950509658056 
+330068 -20.547778132061122 -7.336868216700006  84.89592199980686
+330076  21.474091502806495 12.274362676400708 -97.02782454890439
+330071   9.53156424095432  13.439602343215837 -94.36107528505121
+330069 -20.120591246683492 13.84532093824518  -87.2160800371099 
+330077  -8.065335265708882 14.116401444275628 -90.13876976415831
+#+end_example
+
+=phi_deg= and =kappa_deg= are bimodal, so clearly these select the side. I take
+an arbitrary pair of cameras from each side, facing each other, near the middle:
+330071, 330075.
+
+** Dataset selection
+I (the human) looked at the images, and found some where we're looking at some
+mountainous terrain, with a bit of overlap in the two cameras' observations
+(this overlap happens at different points in time). I copy these:
+
+#+begin_src sh
+D=/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/images
+
+cp \
+    $D/<25488-25518>_*_SN330071* \
+    $D/<25500-25527>_*_SN330075* \
+    data/whitney/
+#+end_src
+
+** Solve
+I built OpenSfM on the lubber box. It was medium-painful. More notes about that
+later. I invoked all the steps:
+
+#+begin_src sh
+bin/opensfm  extract_metadata   data/whitney
+bin/opensfm  detect_features    data/whitney
+bin/opensfm  match_features     data/whitney
+bin/opensfm  create_tracks      data/whitney
+bin/opensfm  reconstruct        data/whitney
+bin/opensfm  undistort          data/whitney
+bin/opensfm  compute_depthmaps  data/whitney
+#+end_src
+
+The results live [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-norig/][here]]. Note that this is the input /and/ output. The input here
+was =config.yaml= and =images/=. [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-norig/undistorted/depthmaps/merged.ply][The resulting point cloud]] looks /very/ nice.
+
+* OpenSfM, QUAKES, rig
+I then redid this with the rig defined. The OpenSfM rig support is [[https://opensfm.org/docs/rig.html][documented]].
+Not well.
+
+For lack of something better, I used the full calibration from
+[[2022-09-21--quakes-calibration]]. This was done over a year later, but hopefuly
+should be close-enough. In that set I have:
+
+- 330071 (camera 4)
+- 330075 (camera 6)
+
+These are very long lenses: =mrcal-show-distortion-off-pinhole --radial=
+confirms that they both have close-to-pinhole behavior. I did an intrinsics-only
+pinhole fit; looks ok-ish (not great, but good-enough for /this/ experiment),
+and I should use these pinhole intrinsics here:
+
+#+begin_example
+dima@fatty:/tmp$ mrcal-convert-lensmodel --intrinsics-only --distance 1000,10 --sampled --radius -1000 --viz LENSMODEL_PINHOLE camera-4-dance2-joint-splined.cameramodel
+RMS error of this solution: 1.1044193404524427 pixels.
+Wrote 'camera-4-dance2-joint-splined-LENSMODEL_PINHOLE.cameramodel'
+
+dima@fatty:/tmp$ mrcal-convert-lensmodel --intrinsics-only --distance 1000,10 --sampled --radius -1000 --viz LENSMODEL_PINHOLE camera-6-dance2-joint-splined.cameramodel
+RMS error of this solution: 1.2579344389886111 pixels.
+Wrote 'camera-6-dance2-joint-splined-LENSMODEL_PINHOLE.cameramodel'
+
+dima@fatty:/tmp$ grep intrinsics.: camera-?-dance2-joint-splined-LENSMODEL_PINHOLE.cameramodel
+camera-4-dance2-joint-splined-LENSMODEL_PINHOLE.cameramodel:    'intrinsics': [ 15364.19416, 15368.26121, 2671.96741, 1912.565439,],
+camera-6-dance2-joint-splined-LENSMODEL_PINHOLE.cameramodel:    'intrinsics': [ 15342.60749, 15344.57665, 2541.53099, 1746.115763,],
+#+end_example
+
+Since I did an intrinsics-only fit, I can compute the relative transforms using
+the extrinsics in the splined models directly (without any implied transform):
+
+#+begin_src python
+import mrcal
+
+D = '/mnt/aargh/proj/uavsar/2022-09-21--quakes-calibration/results'
+
+# 71,75
+models = [mrcal.cameramodel(f"{D}/camera-{i}-dance2-joint-splined.cameramodel") for i in (4,6) ]
+
+rt_71_75 = mrcal.compose_rt( models[0].rt_cam_ref(),
+                             models[1].rt_ref_cam() )
+
+print(f"{rt_71_75=}")
+#+end_src
+
+This yields
+
+#+begin_example
+rt_71_75=array([-1.84999206e-03, -5.81394967e-01,  3.02746859e+00,  7.21033988e-03, 1.93928731e-01,  4.03693672e-02])
+#+end_example
+
+I populated the rig files [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-yesrig/rig_assignments.json][=rig_assignments.json=]] and [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-yesrig/rig_cameras.json][=rig_cameras.json=]], reran
+the solver and got the [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-yesrig/][new results]]. The hope was that the extra constraints
+would produce results with more precision. [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-yesrig/undistorted/depthmaps/merged.ply][The new point cloud]] suggests that
+this solve didn't converge, however. Since the documentation is very poor, I'm
+guessing that I didn't specify something correctly. We can do debug this later.
+
+Also, it's not obvious how intrinsics are handled here, which we would need to
+figure out. It is once again [[https://opensfm.org/docs/using.html#providing-your-own-camera-parameters][documented, but poorly]]. Here I did /not/ specify
+the intrinsics at all. We would want to be able to specify these /and/ tell the
+solver to use different intrinsics for each camera in the set. And we should
+somehow be able to let it optimize the intrinsics /or/ use the input ones as is.
