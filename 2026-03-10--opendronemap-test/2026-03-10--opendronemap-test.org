@@ -1,6 +1,6 @@
 * Overview
 Dima just ran some experiments to validate [[https://opendronemap.org/][OpenDroneMap]] and [[https://github.com/mapillary/OpenSfM][OpenSfM]] for
-processing QUAKES data.
+processing QUAKES data. And a little bit with colmap.
 
 OpenDroneMap does most of what we want. Most notably it does /not/ support rigid
 rigs. It contains forks of lots and lots of its dependencines, including
@@ -212,3 +212,120 @@ figure out. It is once again [[https://opensfm.org/docs/using.html#providing-you
 the intrinsics at all. We would want to be able to specify these /and/ tell the
 solver to use different intrinsics for each camera in the set. And we should
 somehow be able to let it optimize the intrinsics /or/ use the input ones as is.
+
+* COLMAP
+** Building
+After I did all this I ran a quick colmap experiment. The densification step
+(the part that does dense stereo in some way) requires CUDA, and does not even
+run without it. Thus I had to rebuild the colmap package with cuda. I tried to
+rebuild colmap 3.13.0 (current version in unstable). There's some problem with
+the latest openexr packages uploaded JUST now somehow not linking to
+libfreeimage properly. This makes colmap unlinkable. It was taking me too long
+to solve this, so I reverted to building colmap for debian/stable. Here
+libfreeimage/openexr are at a state where things work.
+
+To build I checked out the =debian/3.10-2.1= tag. I applied this patch to pull
+in CUDA:
+
+#+begin_src diff
+diff --git a/debian/control b/debian/control
+index 407357a..ee40e88 100644
+--- a/debian/control
++++ b/debian/control
+@@ -20,7 +20,7 @@ Build-Depends: debhelper-compat (= 13),
+  libboost-regex-dev,
+  libboost-test-dev,
+  libboost-graph-dev,
+- libsuitesparse-dev,
++ libsuitesparse-dev, nvidia-cuda-toolkit
+ Standards-Version: 4.7.0
+ Vcs-Git: https://salsa.debian.org/tar/colmap.git
+ Vcs-Browser: https://salsa.debian.org/tar/colmap
+#+end_src
+
+This caused an undebuggable (because cmake is shit) problem in cuda pulling in
+g++-13 (while the default on debian/stable is g++-14), /and/ adding an explicit
+=-L/usr/lib/gcc/x86_64-linux-gnu/13= flag to /everything/, which breaks the
+link with lots of errors such as this:
+
+#+begin_example
+/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/include/c++/15/bits/stl_vector.h:805:(.text.unlikely+0x35a7): undefined reference to `__cxa_call_terminate'
+#+end_example
+
+This is from the debian/unstable build, hence =/15/=; it's the same on stable with =/14/=.
+
+It's not possible to debug this, or to remove it. I can add
+=-L/usr/lib/gcc/x86_64-linux-gnu/14= /before/ this to override. New
+=debian/patches/add-L.patch=:
+
+#+begin_example
+diff --git a/src/colmap/exe/CMakeLists.txt b/src/colmap/exe/CMakeLists.txt
+index f3e2732..f324b4e 100644
+--- a/src/colmap/exe/CMakeLists.txt
++++ b/src/colmap/exe/CMakeLists.txt
+@@ -90,3 +90,4 @@ COLMAP_ADD_EXECUTABLE(
+         Boost::boost
+ )
+ set_target_properties(colmap_main PROPERTIES OUTPUT_NAME colmap)
++target_link_options(colmap_main PRIVATE -L/usr/lib/gcc/x86_64-linux-gnu/14)
+#+end_example
+
+And
+
+#+begin_src diff
+diff --git a/debian/patches/series b/debian/patches/series
+index 2c53c02..473bdd2 100644
+--- a/debian/patches/series
++++ b/debian/patches/series
+@@ -1,5 +1 @@
+-#disable-avx-sse
+-#baseline-patch-bunk
+-#recommended-gui-patch
+-#gh-pr-2338
+-gcc-15.patch
++add-L.patch
+#+end_src
+
+That builds, and I can run colmap.
+
+#+begin_src sh
+sbuild --no-clean --arch-any --arch-all -d stable --anything-failed-commands '%s' --extra-repository='deb http://httpredir.debian.org/debian sid main contrib non-free'"
+#+end_src
+
+** Running
+I tried processing the [[https://aargh.jpl.nasa.gov/proj/uavsar/QUAKES-I/sUAS/SV20190709/][Searles-valley dataset]] as above:
+
+#+begin_src sh
+colmap feature_extractor --database_path cc.db --image_path images/
+
+colmap sequential_matcher --database_path cc.db
+
+mkdir sparse
+colmap mapper --database_path cc.db --image_path images/ --output sparse/
+
+# To select the model
+colmap model_analyzer --path mapper/XXXX
+
+# --max_image_size 2000 to speed things along
+mkdir dense
+colmap image_undistorter \
+    --image_path images/ \
+    --input_path sparse/1 \
+    --max_image_size 1000 \
+    --output_path dense \
+
+# This step REQUIRES CUDA
+colmap patch_match_stereo \
+  --workspace_path dense \
+  --PatchMatchStereo.max_image_size 1000 \
+  --PatchMatchStereo.geom_consistency true
+
+colmap stereo_fusion \
+    --workspace_path dense \
+    --output_path dense/fused.ply
+#+end_src
+
+The =patch_match_stereo= step is unusably slow, and in the end it's not obvious
+if it converges. I never got usable output. If somebody re-evaluates this, rerun
+the whole sequence, and look at the intermediate results with the =colmap gui=
+
