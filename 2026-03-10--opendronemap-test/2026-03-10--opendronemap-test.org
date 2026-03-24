@@ -331,7 +331,7 @@ The =patch_match_stereo= step is unusably slow, and in the end it's not obvious
 if it converges. I never got usable output. If somebody re-evaluates this, rerun
 the whole sequence, and look at the intermediate results with the =colmap gui=
 
-* OpenSfM keyframe dataset. No rig
+* Keyframe dataset. No rig: OpenSfm
 Using the rig in the solve would create extra constraints in the solve,
 producing a more accurate result. I wouldn't expect it to have an effect on
 computation times, so I'm not going to be pushing on getting rigs working during
@@ -681,4 +681,78 @@ CPU and a beefy-ish GPU (probably utilized somewhat).
 
 Next step is to try to hand off these results to OpenDroneMap to compute the
 data products we seek.
-+
+
+* Keyframe dataset. No rig: OpenDroneMap handoff
+Now we try to complete the process with OpenDroneMap.
+
+I just discovered that we missed a required OpenSfM stage: =visual_sfm=. I
+re-ran that manually; it was very quick.
+
+I made a new data directory, and symlinked the preprocessed OpenSfM stuff:
+
+#+begin_example
+muse@lubber:/mnt/diskA/2026-03--quakes$ mkdir whitney-keyframe-opendronemap-handoff
+
+muse@lubber:/mnt/diskA/2026-03--quakes$ cd whitney-keyframe-opendronemap-handoff
+
+muse@lubber:/mnt/diskA/2026-03--quakes/whitney-keyframe-opendronemap-handoff$ ln -fs ../whitney-keyframe-opensfm opensfm
+#+end_example
+
+OpenDroneMap really wanted to keep undistorting things, and I had to tell it to
+chill:
+
+#+begin_example
+muse@lubber:/mnt/diskA/2026-03--quakes/whitney-keyframe-opendronemap-handoff/opensfm/undistorted$ touch nominal_done.txt
+#+end_example
+
+Then I could initiate the processing:
+
+#+begin_src sh
+docker run -ti --rm \
+  -v /mnt/diskA/2026-03--quakes/whitney-keyframe-opendronemap-handoff/..:/proj \
+  opendronemap/odm \
+  --project /proj/whitney-keyframe-opendronemap-handoff \
+  --max-concurrency 64 \
+  --rerun-from odm_meshing \
+  --dsm \
+  .
+#+end_src
+
+There were some complaints about the geometry being weird.
+
+And it complained about =nvidia-smi= not being available (if we get rid of
+docker, probably we'll get GPU access).
+
+It got through most of the processing, and eventually barfed and quit.
+
+The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opendronemap-whitney-keyframe-norig/benchmark.txt][timings]] are available:
+
+#+begin_example
+ODM Benchmarking file created Tue Mar 24 20:18:54  2026
+Number of Cores: 64
+
+dataset runtime: 0.015139 seconds
+split runtime: 3.4e-05 seconds
+merge runtime: 1.9e-05 seconds
+opensfm runtime: 1.027964 seconds
+openmvs runtime: 1327.153247 seconds
+odm_filterpoints runtime: 34.308256 seconds
+odm_meshing runtime: 667.276021 seconds
+mvs_texturing runtime: 470.595012 seconds
+odm_georeferencing runtime: 43.735276 seconds
+#+end_example
+
+Note that the =opensfm= time is effectively 0, since we already did it. The
+total is ~ 40min. It didn't finish, but the textured mesh was generated, which
+tells me that most of the work was completed. The DEM and geotiff and report
+generation remain.
+
+We need to fix it. And it would be great if people look at the results that
+/were/ generated to flag any issues.
+
+The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opendronemap-whitney-keyframe-norig/][results]] are all on the server. The furthest-along data product is the [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opendronemap-whitney-keyframe-norig/odm_texturing_25d/]["2.5D
+textured mesh"]]. This looks broken. The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opendronemap-whitney-keyframe-norig/odm_texturing/]["non-2.5D textured mesh"]] looks nice to a
+human eyeball, but very low-res. Yes?
+
+
+
