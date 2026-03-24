@@ -1,6 +1,6 @@
 * Overview
-Dima just ran some experiments to validate [[https://opendronemap.org/][OpenDroneMap]] and [[https://github.com/mapillary/OpenSfM][OpenSfM]] for
-processing QUAKES data. And a little bit with colmap.
+Dima just ran some experiments to validate [[https://opendronemap.org/][OpenDroneMap]] and [[https://github.com/mapillary/OpenSfM][OpenSfM]] and [[https://colmap.github.io/][COLMAP]]
+for processing QUAKES data.
 
 OpenDroneMap does most of what we want. Most notably it does /not/ support rigid
 rigs. It contains forks of lots and lots of its dependencines, including
@@ -13,6 +13,8 @@ is too old, and lacks this support. I thus run several experiments:
 - OpenSfM, with 2-camera QUAKES data, without asking for a rig
 
 - OpenSfM, with 2-camera QUAKES data, /with/ asking for a rig
+
+... and a few others that I'm adding here as I test stuff.
 
 If this all works, then we can update OpenDroneMap with the more recent OpenSfM,
 and we'll have a mostly-complete system.
@@ -329,3 +331,354 @@ The =patch_match_stereo= step is unusably slow, and in the end it's not obvious
 if it converges. I never got usable output. If somebody re-evaluates this, rerun
 the whole sequence, and look at the intermediate results with the =colmap gui=
 
+* OpenSfM keyframe dataset. No rig
+Using the rig in the solve would create extra constraints in the solve,
+producing a more accurate result. I wouldn't expect it to have an effect on
+computation times, so I'm not going to be pushing on getting rigs working during
+this evaluation stage.
+
+I also want to separate the OpenSfM chunks and the OpenDroneMap chunks, to
+figure out as quickly as we can what the best approach is.
+
+** Data selection
+I use the [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/images/][2021 Mt Whitney flyover dataset]] again. This time I use /all/ the
+cameras, but I cut it down to a ~12km swath. This was done crudely by using the
+[[https://github.jpl.nasa.gov/kogan/sfmviz.git][sfmviz visualizer]]. I'm at =92af20f=. I applied this patch:
+
+#+begin_src diff
+diff --git a/maptiles.c b/maptiles.c
+index 752f49f..9df2403 100644
+--- a/maptiles.c
++++ b/maptiles.c
+@@ -19,7 +19,7 @@
+ #include "util.h"
+ 
+ 
+-#define MAPTILES_RENDER_ZOOM 15
++#define MAPTILES_RENDER_ZOOM 10
+ 
+ #if 1
+   #define MAPTILES_URL_FORMAT "https://caltopo.com/tile/imagery/%1$d/%2$d/%3$d.png"
+diff --git a/sfmviz.py b/sfmviz.py
+index e8fe59f..e84c3db 100755
+--- a/sfmviz.py
++++ b/sfmviz.py
+@@ -475,8 +475,8 @@ Each of the 4 chunks is [latlon_center, c0, c1, ...]
+         # print(f"latlon projection fit: worst-fitting 0: {worst_fit_0:.4f} {what_to}")
+         # print(f"latlon projection fit: worst-fitting 1: {worst_fit_1:.4f} {what_to}")
+ 
+-        if worst_fit_0 > threshold or worst_fit_1 > threshold:
+-            raise Exception(f"latlon projection fit is too poor: worst_fit_0={worst_fit_0}, worst_fit_1={worst_fit_1}, threshold={threshold}")
++        # if worst_fit_0 > threshold or worst_fit_1 > threshold:
++        #     raise Exception(f"latlon projection fit is too poor: worst_fit_0={worst_fit_0}, worst_fit_1={worst_fit_1}, threshold={threshold}")
+ 
+         return \
+             nps.glue(from_center[0],coeffs_0,
+@@ -900,7 +900,7 @@ if args.plot_camera_track_only:
+ if args.model is not None:
+     model = mrcal.cameramodel(args.model)
+ 
+-    write_models(model, Rt_world_cam)
++    # write_models(model, Rt_world_cam)
+ 
+     # shape (Nheight,Nwidth,2)
+     q_grid = mrcal.sample_imager(_sfmviz.Nvertices_per_image_side(),
+#+end_src
+
+Then I visualized the data like so:
+
+#+begin_src sh
+./sfmviz.py \
+  --ground-altitude-m 2000 \
+  --metadata =( for f (/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/*.vnl) { < $f sort | head -n 120} ) \
+  --model /mnt/aargh/proj/quakes/2021-06-21-quakes-grand-canyon/cam68-dimacal-equalfxy.cameramodel \
+  --do-not-render-images
+#+end_src
+
+Here I took the first 120 images from each camera. The visualizer reports the
+motion of the plane as ~13km.
+
+** Data processing
+I symlink the image set I want:
+
+#+begin_src sh
+cd /mnt/diskA/2026-03--quakes/opensfm-whitney-keyframe-norig
+
+# make images/ symlinks
+( mkdir images;
+  cd images;
+
+  for f (/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/*.vnl) {
+      < $f sort | head -n 120
+  } | vnl-filter --eval '{print filename}' | while {read f} {
+    ln -fs ../../whitney=all/${f:t} ${f:t}
+  }
+)
+#+end_src
+
+Then I grab a subset of the camera motion file, to get the 6DOF pose of the
+camera corresponding to each image:
+
+#+begin_src sh
+vnl-join -j basename \
+  <( cat /mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/*.vnl \
+     | vnl-filter --skipcomments --perl --sub 'nodir { return $_[0] =~ s{.*/}{}gr; }' \
+       -p basename='nodir(filename),.,!filename' \
+     | sort ) \
+  <( echo '# basename'; ( cd images; ls | xargs -n1 | sort) ) \
+| vnl-filter -p 'filename=basename,.,!basename' \
+> llaopk.vnl
+#+end_src
+
+These poses use omega-phi-kappa orientations, as does pix4d. These camera poses
+are required for OpenSfM to use the [[https://github.com/mapillary/OpenSfM/blob/105ef7422885d9dd258827c1e47e8b30a76bc21b/opensfm/pairs_selection.py#L219][=match_candidates_by_graph()=]] pair selection
+algorithm used in the feature matching. Without these poses OpenSfM uses a much
+more brute-force algorithm, which will look for feature matches in pairs of
+images that we /know/ do not have overlap, resulting in significantly slower
+processing times.
+
+I massage this data into the =exif_overrides.json= that OpenSfM can ingest:
+
+#+begin_src sh
+(
+echo "{";
+
+< llaopk.vnl \
+| vnl-filter --skipcomments --perl --sub 'nodir { return $_[0] =~ s{.*/}{}gr; }' \
+  -p filename='nodir(filename)',lat=latitude,lon=longitude,alt,omega,phi,kappa \
+| vnl-filter --perl \
+    --sub 'not_first_comma { if($notfirst) { return ","; } $notfirst = 1; return "";}' \
+    --eval 'say not_first_comma() . qq{"filename": { "gps": { "latitude": lat, "longitude": lon, "altitude": altitude_m }, "opk": { "omega": omega_deg, "phi": phi_deg, "kappa": kappa_deg} } }'
+
+echo "}"
+) > exif_overrides.json
+#+end_src
+
+I start out with just these files in the directory:
+
+#+begin_example
+- images/
+- exif_overrides.json
+- llaopk.vnl
+- config.yaml
+#+end_example
+
+The =config.yaml= is
+
+#+begin_example
+processes: 64
+
+
+# use_exif_size: no
+flann_algorithm: KDTREE
+# feature_process_size: 2560
+# feature_min_frames: 10000
+matching_gps_neighbors: 0
+matching_gps_distance: 0
+matching_graph_rounds: 3
+optimize_camera_parameters: yes
+reconstruction_algorithm: triangulation
+undistorted_image_format: tif
+# bundle_outlier_filtering_type: AUTO
+# sift_peak_threshold: 0.066
+# align_orientation_prior: vertical
+triangulation_type: ROBUST
+# retriangulation_ratio: 2
+matcher_type: FLANN
+# feature_type: SIFT
+# use_altitude_tag: yes
+# align_method: auto
+# local_bundle_radius: 0
+#+end_example
+
+This is probably not optimal.
+
+I'm at [[https://github.com/mapillary/OpenSfM.git][OpenSfM]] =6322e7c2=. I applied this patch (to get more diagnostics and to
+force some things we know to be true):
+
+#+begin_src diff
+diff --git a/.gitignore b/.gitignore
+index ea19cfda..39efce32 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -22,12 +22,6 @@ eval
+ # Viewer
+ node_modules
+ 
+-# Ignore the data folder, but not the berlin example.
+-data/*
+-data/berlin/*
+-!data/berlin
+-!data/berlin/config.yaml
+-!data/berlin/images
+ 
+ # Ignore virtualenv files
+ env/*
+diff --git a/opensfm/masking.py b/opensfm/masking.py
+index 8fc98f43..577ee551 100644
+--- a/opensfm/masking.py
++++ b/opensfm/masking.py
+@@ -69,7 +69,7 @@ def load_features_mask(
+     if mask_image is None:
+         mask_image = _load_combined_mask(data, image)
+     if mask_image is None:
+-        logger.debug("No segmentation for {}, no features masked.".format(image))
++        # logger.debug("No segmentation for {}, no features masked.".format(image))
+         return np.ones((points.shape[0],), dtype=bool)
+ 
+     exif = data.load_exif(image)
+diff --git a/opensfm/pairs_selection.py b/opensfm/pairs_selection.py
+index 35b75d49..f8d26e03 100644
+--- a/opensfm/pairs_selection.py
++++ b/opensfm/pairs_selection.py
+@@ -82,6 +82,11 @@ def find_best_altitude(
+ 
+     We sample it every SAMPLE_Z and regress a second polynomial from which we take its extrema.
+     """
++
++
++    return 13000.
++
++
+     directions_base = np.array([p for p in directions.values()])
+     origin_base = np.array([p for p in origin.values()])
+ 
+@@ -629,7 +634,7 @@ def match_candidates_from_metadata(
+         == graph_rounds
+         == 0
+     ):
+-        # All pair selection strategies deactivated so we match all pairs
++        print('All pair selection strategies deactivated so we match all pairs')
+         d = set()
+         t = set()
+         g = set()
+@@ -638,37 +643,52 @@ def match_candidates_from_metadata(
+         v = set()
+         pairs = {sorted_pair(i, j) for i in images_ref for j in images_cand if i != j}
+     else:
+-        d = match_candidates_by_distance(
+-            images_ref, images_cand, exifs, reference, gps_neighbors, max_distance
+-        )
+-        g = match_candidates_by_graph(
+-            images_ref, images_cand, exifs, reference, graph_rounds
+-        )
+-        t = match_candidates_by_time(images_ref, images_cand, exifs, time_neighbors)
+-        o = match_candidates_by_order(images_ref, images_cand, order_neighbors)
+-        b = match_candidates_with_bow(
+-            data,
+-            images_ref,
+-            images_cand,
+-            exifs,
+-            reference,
+-            bow_neighbors,
+-            bow_gps_distance,
+-            bow_gps_neighbors,
+-            bow_other_cameras,
+-        )
+-        v = match_candidates_with_vlad(
+-            data,
+-            images_ref,
+-            images_cand,
+-            exifs,
+-            reference,
+-            vlad_neighbors,
+-            vlad_gps_distance,
+-            vlad_gps_neighbors,
+-            vlad_other_cameras,
+-            {},
+-        )
++        if True:
++            print("LOOKING AT g only")
++            d = set()
++            g = match_candidates_by_graph(
++                images_ref, images_cand, exifs, reference, graph_rounds
++            )
++            t = set()
++            o = set()
++            b = set()
++            v = set()
++        else:
++
++            print("LOOKING AT set of match_candidates_...()")
++
++            d = match_candidates_by_distance(
++                images_ref, images_cand, exifs, reference, gps_neighbors, max_distance
++            )
++            g = match_candidates_by_graph(
++                images_ref, images_cand, exifs, reference, graph_rounds
++            )
++            t = match_candidates_by_time(images_ref, images_cand, exifs, time_neighbors)
++            o = match_candidates_by_order(images_ref, images_cand, order_neighbors)
++            b = match_candidates_with_bow(
++                data,
++                images_ref,
++                images_cand,
++                exifs,
++                reference,
++                bow_neighbors,
++                bow_gps_distance,
++                bow_gps_neighbors,
++                bow_other_cameras,
++            )
++            v = match_candidates_with_vlad(
++                data,
++                images_ref,
++                images_cand,
++                exifs,
++                reference,
++                vlad_neighbors,
++                vlad_gps_distance,
++                vlad_gps_neighbors,
++                vlad_other_cameras,
++                {},
++            )
++
+         pairs = d | g | t | o | set(b) | set(v)
+ 
+     pairs = ordered_pairs(pairs, images_ref)
+#+end_src
+
+I run each stage:
+
+#+begin_src sh
+stages=(
+  extract_metadata
+  detect_features
+  match_features
+  create_tracks
+  reconstruct
+  undistort
+  compute_depthmaps)
+
+for stage ($stages) {
+  
+  ( cd ~/quakes/OpenSfM/;
+    echo "============ $stage"
+    bin/opensfm $stage /mnt/diskA/2026-03--quakes/opensfm-whitney-keyframe-norig
+  )
+}
+#+end_src
+
+All the [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-keyframe-norig/][results are on the server]]. In particular, we have [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-keyframe-norig/undistorted/depthmaps/merged.ply][the very large output
+point cloud]]. It clearly looks nice and also has some outlier points that would
+probably be improved with a different configuration and/or the OpenDroneMap
+post-processing would maybe remove them.
+
+The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opensfm-whitney-keyframe-norig/profile.log][timings]] are available also:
+
+#+begin_example
+extract_metadata: 50.01779026351869
+detect_features: 49.40690294280648
+match_features: 1072.3395278705284
+create_tracks: 81.04666788782924
+reconstruct: 4782.964949775487
+undistort: 71.79806170426309
+compute_depthmaps: 2061.445195537992
+#+end_example
+
+Everything is in seconds. This was done on the lubber box: has a beefy 64-core
+CPU and a beefy-ish GPU (probably utilized somewhat).
+
+Next step is to try to hand off these results to OpenDroneMap to compute the
+data products we seek.
++
