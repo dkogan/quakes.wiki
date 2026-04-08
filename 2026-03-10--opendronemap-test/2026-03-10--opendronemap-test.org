@@ -754,5 +754,209 @@ The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opend
 textured mesh"]]. This looks broken. The [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/opendronemap-whitney-keyframe-norig/odm_texturing/]["non-2.5D textured mesh"]] looks nice to a
 human eyeball, but very low-res. Yes?
 
+* 2026-04-08 Death-valley, keyframe, no rig, opensfm/opendronemap
+Let's streamline the process. New dataset. This is a "keyframe" from earlier on
+in the "Mt Whitney" flight, that passes over Death Valley. We fly E->W; Furnace
+Creek is in view initially, and Stovepipe Wells is just out-of-view in the N at
+the end.
 
+** Building ODM
+First off, I'm using my own ODM build. Gets rid of docker, simplifies things,
+and makes it possible to make modifications. My tree-with-patches to make stuff
+build is [[https://github.jpl.nasa.gov/kogan/ODM][here]].
+
+I needed to patch the opensfm checkout in =SuperBuild/install/bin/opensfm/=:
+
+#+begin_src diff
+diff --git a/opensfm/io.py b/opensfm/io.py
+index ca9896fb..827ff950 100644
+--- a/opensfm/io.py
++++ b/opensfm/io.py
+@@ -14,7 +14,6 @@ from opensfm import context, features, geo, pygeometry, pymap, types
+ from PIL import Image
+ 
+ import rasterio
+-import rawpy
+ import sys
+ from rasterio.plot import reshape_as_image
+ import warnings
+@@ -1206,8 +1205,6 @@ def imread(
+     _, ext = os.path.splitext(path)
+     if ext.lower() == ".tiff" or ext.lower() == ".tif":
+         return imread_rasterio(path, grayscale, unchanged, anydepth)
+-    elif ext.lower() in [".dng", ".raw", ".nef"]:
+-        return imread_rawpy(path, grayscale, unchanged, anydepth)
+     else:
+         with open(path, "rb") as fb:
+             return imread_from_fileobject(fb, grayscale, unchanged, anydepth)
+@@ -1276,16 +1273,6 @@ def imread_rasterio(path, grayscale=False, unchanged=False, anydepth=False):
+     return _imread_postprocess(image, grayscale, unchanged, anydepth)
+ 
+ 
+-def imread_rawpy(path, grayscale=False, unchanged=False, anydepth=False):
+-    if grayscale:
+-        raise IOError("Grayscale not implemented")
+-
+-    with rawpy.imread(path) as r:
+-        image = r.postprocess(output_bps=16, use_camera_wb=True, use_auto_wb=False)
+-
+-    return _imread_postprocess(image, grayscale, unchanged, anydepth)
+-
+-
+ def _imread_postprocess(image, grayscale=False, unchanged=False, anydepth=False):
+     if image is None: 
+         raise IOError("Unable to load image {}".format(path))
+@@ -1506,8 +1493,6 @@ class IoFilesystemDefault(IoFilesystemBase):
+         _, ext = os.path.splitext(path)
+         if ext.lower() == ".tiff" or ext.lower() == ".tif":
+             return imread_rasterio(path, grayscale, unchanged, anydepth)
+-        elif ext.lower() in [".dng", ".raw", ".nef"]:
+-            return imread_rawpy(path, grayscale, unchanged, anydepth)
+         else:
+             with cls.open(path, "rb") as fb:
+                 return imread_from_fileobject(fb, grayscale, unchanged, anydepth)
+diff --git a/opensfm/large/lru_cache.py b/opensfm/large/lru_cache.py
+index ac9dc544..da6b1b6b 100644
+--- a/opensfm/large/lru_cache.py
++++ b/opensfm/large/lru_cache.py
+@@ -14,7 +14,7 @@ If ``use_memory_up_to`` is set, then ``maxsize`` has no effect.
+ Uses the ``vmem`` module to get the available memory.
+ """
+ 
+-import vmem
++import psutil as vmem
+ try:
+     from functools import RLock, namedtuple
+ except ImportError:
+diff --git a/opensfm/large/tools.py b/opensfm/large/tools.py
+index d3ababb0..deea6ec7 100644
+--- a/opensfm/large/tools.py
++++ b/opensfm/large/tools.py
+@@ -9,7 +9,7 @@ import networkx as nx
+ from networkx.classes.reportviews import EdgeView
+ import numpy as np
+ import scipy.spatial as spatial
+-import vmem
++import psutil as vmem
+ import copy
+ import sys
+ from collections import namedtuple
+diff --git a/opensfm/log.py b/opensfm/log.py
+index f4bbab65..539d8f14 100644
+--- a/opensfm/log.py
++++ b/opensfm/log.py
+@@ -1,7 +1,7 @@
+ import logging
+ import os
+ from typing import Optional
+-import vmem
++import psutil as vmem
+ 
+ def setup() -> None:
+     logging.basicConfig(
+#+end_src
+
+I had to install some stuff:
+
+#+begin_src sh
+sudo apt install \
+   libcgal-dev \
+   python3-requests-toolbelt \
+   python3-rasterio \
+   python3-six \
+   python3-pysolar \
+   python3-skimage \
+   python3-fiona \
+   python3-onnxruntime \
+   python3-piexif \
+   python3-dataclasses-json \
+   python3-trimesh \
+   gdal-bin
+#+end_src
+
+And then the build works
+
+#+begin_src sh
+cd SuperBuild
+cmake .
+make -j64
+#+end_src
+
+Some locally-built dependencies exist. This will be revisited later; the curent
+state is far too fragile.
+
+** Opensfm, ODM
+I created a new data directory. I populated it with
+
+=config.yaml=:
+#+begin_example
+processes: 64
+
+flann_algorithm: KDTREE
+matching_gps_neighbors: 0
+matching_gps_distance: 0
+matching_graph_rounds: 3
+optimize_camera_parameters: no
+reconstruction_algorithm: triangulation
+undistorted_image_format: tif
+triangulation_type: ROBUST
+matcher_type: FLANN
+
+align_orientation_prior: no_roll
+bundle_use_gps: true
+use_altitude_tag: true
+align_method: auto
+#+end_example
+
+and a set of GCPs that I grabbed (should be precise-ish): =gcps.json=
+#+begin_example
+{
+  "36.45672 -116.87828 -63.0936":
+  [ ["24439.*68\\.jpg", 1933, 2986],
+    ["24446.*68\\.jpg", 1987, 3785]
+  ],
+  "36.57714 -117.01575 -6.7056":
+  [ ["24559.*70\\.jpg", 3708, 3605],
+    ["24544.*70\\.jpg", 3967,1817],
+    ["24531.*70\\.jpg", 4088, 215],
+    ["24516.*76\\.jpg", 900,275],
+    ["24502.*76\\.jpg", 1011,1887],
+    ["24486.*76\\.jpg", 1115,3665]
+  ],
+  "36.47415 -117.04381 867.156":
+  [ ["24557.*68\\.jpg", 1694, 1775],
+    ["24544.*68\\.jpg", 1778, 56],
+    ["24531.*69\\.jpg", 3244, 309],
+    ["24519.*69\\.jpg", 2961, 1888],
+    ["24504.*69\\.jpg", 2736, 3711]
+  ]
+}
+#+end_example
+
+If I already have data products, I can clean them out:
+
+#+begin_src sh
+rm -rf *~config.yaml~gcps.json
+#+end_src
+
+And I can now run the whole thing using two tools I just wrote:
+
+- [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/preprocess-opensfm.py][=preprocess-opensfm.py=]]
+- [[https://github.jpl.nasa.gov/kogan/uavsar/blob/master/run-opensfm-opendronemap-handoff.sh][=run-opensfm-opendronemap-handoff.sh=]]
+
+#+begin_src sh
+muse@lubber:~$ /mnt/fatty/quakes/run-opensfm-opendronemap-handoff.sh \                                      
+  --metadata '/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/*.vnl' \
+  --images /mnt/diskA/2026-03--quakes/whitney-keyframe-images \
+  --camera-ids 'SN330068 SN330069 SN330070 SN330071 SN330074 SN330075 SN330076 SN330077' \
+  --project /mnt/diskA/2026-03--quakes/2026-04-08-deathvalley-keyframe-norig
+#+end_src
+
+That's the full end-end command. Everything completes, and the results are [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/2026-04-08-deathvalley-keyframe-norig/][on
+the server]]. The runtimes:
+
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/2026-04-08-deathvalley-keyframe-norig/opensfm/profile.log][For the opensfm bits]]
+- [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/2026-04-08-deathvalley-keyframe-norig/benchmark.txt][For the odm bits]]
+
+Please look at the [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/2026-04-08-deathvalley-keyframe-norig/odm_report/report.pdf][final report]] and the [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/2026-04-08-deathvalley-keyframe-norig/odm_orthophoto/odm_orthophoto.tif][geotiff]] and the [[https://aargh.jpl.nasa.gov/proj/uavsar/2026-03-10--opendronemap-test/2026-04-08-deathvalley-keyframe-norig/odm_dem/dsm.tif][DEM]].
 
