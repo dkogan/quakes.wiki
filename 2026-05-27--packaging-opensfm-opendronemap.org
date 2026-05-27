@@ -1,0 +1,98 @@
+We need to distribute the tooling in a reasonable way, so that other people can
+process the data.
+
+* Build
+
+We need to ship:
+
+- A base OS: this will be Debian/trixie
+- A build of OpenSfM. This is [[https://github.com/OpenSfM/OpenSfM][Yann Noutary's new fork]]. Our packaging of it is
+  [[https://github.jpl.nasa.gov/kogan/OpenSfM][here]]. This is mostly not a hack. That tree branches off Yann's tree, fixes a
+  few things, defines a Debian package, and we build it the normal way:
+
+  #+begin_src sh
+  sbuild --no-clean --arch-any --arch-all -d trixie
+  #+end_src
+
+  This tree has a future, but the exact form it will take, and the exact
+  relationship with OpenDroneMap and PyODM is unclear. Yann hasn't seen this
+  debianization yet. Eventually we'll push some flavor of this into Debian.
+
+- A build of OpenDroneMap. This is [[https://github.com/OpenDroneMap/ODM][the upstream project]]. Our packaging of it is
+  [[https://github.jpl.nasa.gov/kogan/ODM.git][here]]. This is a *huge hack*. This project has tons of weird dependencies.
+  They're downloaded and built during the build process. Lots of these aren't in
+  Debian. I patched things to make it easier to build (in our git). Then I built
+  everything mostly by following their instructions. Then I made a .deb that's
+  essentially a tarball of those build produces in =/opt=. This works, but isn't
+  a real package. We'll hopefully fix it later.
+
+  I built this on the lubber box (the Debian/trixie install where I built this
+  to begin with):
+
+  #+begin_src sh
+  dpkg-buildpackage -us -uc -b
+  #+end_src
+
+  I didn't use sbuild because this is a hack, and it probably won't even work.
+
+Once we have the packages, I made an OS image tarball:
+
+#+begin_src sh
+TMPDIR=/var/tmp mmdebstrap \
+  trixie \
+  --include ./opendronemap_3.6.0~1binaryblob1_amd64.deb \
+  --include ./python3-opensfm_0.0.2_amd64.deb \
+  --include ./libxml2-16_2.15.2+dfsg-0.1_amd64.deb \
+  --hook-dir=/usr/share/mmdebstrap/hooks/file-mirror-automount \
+  quakes-opensfm-opendronemap-trixie.tar.gz
+#+end_src
+
+The =libxml2-16= package is from Debian/sid. I don't recall what happened here,
+but the OpenDroneMap binaries use this package, and for whatever reason lubber
+has it installed.
+
+* Use
+The overall notes are [[https://github.com/dkogan/base-os-builder#setting-up-schroot][here]]. On a high level:
+
+1. Install schroot:
+
+   #+begin_src sh
+   apt install schroot
+   #+end_src
+
+   Available in most non-ancient places. Don't strictly need it; talk to me if
+   this is ungettable.
+
+2. Define a chroot
+
+   Drop into =/etc/schroot/schroot.conf=:
+   #+begin_example
+   [quakes]
+   description=quakes
+   users=USER
+   root-users=USER
+   groups=sbuild
+   root-groups=root
+   type=directory
+   directory=DIRECTORY
+   shell=/bin/bash
+   preserve-environment=yes
+   profile=desktop
+   #+end_example
+
+   Replace =USER= with yourself and =DIRECTORY= a place on your disk where the
+   deployment will live.
+
+3. Extract
+
+   #+begin_src sh
+   cd DIRECTORY
+
+   tar xvzf .../quakes-opensfm-opendronemap-trixie.tar.gz
+   #+end_src
+
+That's it. Now you can
+
+#+begin_src sh
+schroot -c quakes -- opendronemap                          
+#+end_src
