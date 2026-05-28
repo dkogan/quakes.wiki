@@ -101,6 +101,12 @@ The overall notes are [[https://github.com/dkogan/base-os-builder#setting-up-sch
    tar xvzf .../quakes-opensfm-opendronemap-trixie.tar.gz
    #+end_src
 
+   At the end it will say
+   #+begin_example
+   tar: Exiting with failure status due to previous errors
+   #+end_example
+   because of some irrelevant =/dev= stuff. This is expected, and can be ignored
+
 5. If you want to access any extra mountpoints from within the chroot, add them
    to =/etc/schroot/desktop/fstab=
 
