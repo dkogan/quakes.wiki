@@ -89,7 +89,11 @@ The overall notes are [[https://github.com/dkogan/base-os-builder#setting-up-sch
    Replace =USER= with yourself and =DIRECTORY= a place on your disk where the
    deployment will live.
 
-3. Extract
+3. Download the tarball
+
+   =wget https://aargh.jpl.nasa.gov/uavsar/opensfm-opendronemap-deployment/quakes-opensfm-opendronemap-trixie.tar.gz=
+
+4. Extract
 
    #+begin_src sh
    cd DIRECTORY
@@ -97,7 +101,7 @@ The overall notes are [[https://github.com/dkogan/base-os-builder#setting-up-sch
    tar xvzf .../quakes-opensfm-opendronemap-trixie.tar.gz
    #+end_src
 
-4. If you want to access any extra mountpoints from within the chroot, add them
+5. If you want to access any extra mountpoints from within the chroot, add them
    to =/etc/schroot/desktop/fstab=
 
 That's it. Now you can
@@ -107,15 +111,18 @@ schroot -c quakes -- opendronemap
 #+end_src
 
 * Use image
-We have the tools, and they're usable. Now you need
+We now have the tools, and they're usable. Now you need
 
-- [[https:/github.jpl.nasa.gov/kogan/uavsar][The scripts that use those tools]]
-- A dataset. For instance: [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-23-quakes-mt-whitney/][2021-06-21-23-quakes-mt-whitney]]
-
-Now
-
-1. Create a directory for the output. Here I call it =proj=
-2. Place ground-control-point data into =proj/gcps.json=. In this example it
+1. [[https:/github.jpl.nasa.gov/kogan/uavsar][The scripts that use those tools]]
+   #+begin_src sh
+   git clone https://github.jpl.nasa.gov/kogan/uavsar
+   #+end_src
+2. A dataset. For instance: [[https://aargh.jpl.nasa.gov/proj/uavsar/2021-06-21-23-quakes-mt-whitney/][2021-06-21-23-quakes-mt-whitney]]
+3. Create a directory for the output. For instance:
+   #+begin_src sh
+   mkdir proj
+   #+end_src
+4. Place ground-control-point data into =proj/gcps.json=. In this example it
    looks like:
 
    #+begin_example
@@ -144,7 +151,7 @@ Now
   ]
 }
    #+end_example
-3. Place a configuration file into =proj/config.yaml=. In this example it looks
+5. Place a configuration file into =proj/config.yaml=. In this example it looks
    like:
 
    #+begin_example
@@ -165,7 +172,7 @@ undistorted_image_format: tif
 undistorted_image_max_size: 5120
 use_altitude_tag: true
    #+end_example
-4. Run the tools! In this example:
+6. Run the tools! In this example:
    #+begin_src sh
 ./run-opensfm-opendronemap-handoff.sh \
   --metadata '/mnt/aargh/proj/uavsar/2021-06-21-23-quakes-mt-whitney/2021-07-23--processed/batch1/*.vnl' \
