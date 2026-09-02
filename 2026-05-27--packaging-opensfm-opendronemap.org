@@ -119,7 +119,7 @@ schroot -c quakes -- opendronemap
 * Use image
 We now have the tools, and they're usable. Now you need
 
-1. [[https:/github.jpl.nasa.gov/kogan/uavsar][The scripts that use those tools]]
+1. [[https://github.jpl.nasa.gov/kogan/uavsar][The scripts that use those tools]]
    #+begin_src sh
    git clone https://github.jpl.nasa.gov/kogan/uavsar
    #+end_src
