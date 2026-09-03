@@ -110,6 +110,9 @@ The overall notes are [[https://github.com/dkogan/base-os-builder#setting-up-sch
 5. If you want to access any extra mountpoints from within the chroot, add them
    to =/etc/schroot/desktop/fstab=
 
+6. If you have nvidia hardware, and you want to use it inside the chroot,
+   there's [[https://github.com/dkogan/base-os-builder#nvidia-drivers][an extra dance]] that must be performed
+
 That's it. Now you can
 
 #+begin_src sh
